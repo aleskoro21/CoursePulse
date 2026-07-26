@@ -95,7 +95,10 @@ SELECT
         AND COALESCE(first_submission.submitted_first_assessment_14d, FALSE)
     ) AS activated,
     COALESCE(activity.weeks_active, 0) >= 3 AS regular_learner,
-    NULLIF(TRIM(student.final_result), '') IN ('Pass', 'Distinction') AS completed,
+    COALESCE(
+        NULLIF(TRIM(student.final_result), '') IN ('Pass', 'Distinction'),
+        FALSE
+    ) AS completed,
     NULLIF(TRIM(student.final_result), '') = 'Withdrawn'
         OR NULLIF(TRIM(student.final_result), '') IS NULL AS churned
 FROM raw_student_info AS student

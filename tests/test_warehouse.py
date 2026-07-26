@@ -57,14 +57,14 @@ def test_feature_windows_and_outcome_flags_follow_metric_definitions(demo_data_d
             WHERE id_student = 10002
         """).fetchone()
         unknown = connection.sql("""
-            SELECT final_result, churned
+            SELECT final_result, completed, churned
             FROM student_course
             WHERE id_student = 10139
         """).fetchone()
 
     assert activated == (2, 1, 1, True, 50.0, True, False, True, False)
     assert withdrawn == (False, True)
-    assert unknown == ("Unknown", True)
+    assert unknown == ("Unknown", False, True)
 
 
 def test_weekly_activity_uses_each_students_first_activity_date(demo_data_dir, tmp_path):
