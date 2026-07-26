@@ -26,6 +26,8 @@ def main() -> None:
             timeout=30_000
         )
         page.locator('[data-testid="stPlotlyChart"]').first.wait_for(timeout=30_000)
+        page.get_by_role("radio", name="Обзор", exact=True).check(force=True)
+        page.locator('[data-testid="stMetric"]').first.wait_for(timeout=30_000)
         visible_text = page.locator("body").inner_text()
         forbidden_fragments = (
             "/Users/",
