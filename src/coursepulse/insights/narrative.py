@@ -75,30 +75,45 @@ def funnel_insight(frame: pd.DataFrame) -> Insight:
 
 def segment_insight(frame: pd.DataFrame, dimension_label: str) -> Insight:
     """Compare the two most different nonsuppressed groups by one measured rate."""
-    rate_column = next((column for column in _RATE_COLUMNS if column in frame), None)
     required_columns = {"students", "suppressed"}
-    if (
-        frame.empty
-        or rate_column is None
-        or not required_columns.issubset(frame.columns)
-    ):
+    rate_columns = [column for column in _RATE_COLUMNS if column in frame]
+    if frame.empty or not rate_columns or not required_columns.issubset(frame.columns):
         return _insufficient_data_insight()
     dimension_column = _dimension_column(frame, dimension_label)
     if dimension_column is None:
         return _insufficient_data_insight()
 
     eligible = frame.loc[
-        ~frame["suppressed"].fillna(True).astype(bool), ["students", rate_column]
+        ~frame["suppressed"].fillna(True).astype(bool), ["students", *rate_columns]
     ].copy()
     eligible["students"] = pd.to_numeric(eligible["students"], errors="coerce")
-    eligible[rate_column] = pd.to_numeric(eligible[rate_column], errors="coerce")
-    eligible = eligible.dropna(subset=["students", rate_column])
-    if len(eligible) < 2:
+    eligible = eligible.dropna(subset=["students"])
+    for column in rate_columns:
+        eligible[column] = pd.to_numeric(eligible[column], errors="coerce")
+
+    rate_column, gap = _rate_column_with_largest_gap(eligible, rate_columns)
+    if rate_column is None:
         return _insufficient_data_insight()
 
     eligible[dimension_column] = frame.loc[eligible.index, dimension_column].astype(str)
+    comparable = eligible.dropna(subset=[rate_column])
+    total_students = int(eligible["students"].sum())
+    if gap == 0:
+        return Insight(
+            observation=(
+                f"По показателю «{_metric_label(rate_column)}» в разрезе "
+                f"«{dimension_label}» нет наблюдаемой разницы между доступными группами."
+            ),
+            audience_size=total_students,
+            limitation="Равные значения не доказывают отсутствие различий по другим данным.",
+            hypothesis=(
+                f"Собрать больше наблюдений по признаку «{dimension_label}» и повторить "
+                "расчёт."
+            ),
+        )
+
     ascending = rate_column == "churn_rate"
-    ordered = eligible.sort_values(rate_column, ascending=ascending, kind="stable")
+    ordered = comparable.sort_values(rate_column, ascending=ascending, kind="stable")
     first = ordered.iloc[0]
     last = ordered.iloc[-1]
     first_size = int(first["students"])
@@ -124,6 +139,21 @@ def segment_insight(frame: pd.DataFrame, dimension_label: str) -> Insight:
             "сохраняется ли разница при следующем расчёте."
         ),
     )
+
+
+def _rate_column_with_largest_gap(
+    frame: pd.DataFrame, rate_columns: list[str]
+) -> tuple[str | None, float]:
+    """Return the rate with the largest measured max-min gap across eligible groups."""
+    gaps: dict[str, float] = {}
+    for column in rate_columns:
+        values = frame[column].dropna()
+        if len(values) >= 2:
+            gaps[column] = float(values.max() - values.min())
+    if not gaps:
+        return None, 0.0
+    rate_column = max(gaps, key=gaps.__getitem__)
+    return rate_column, gaps[rate_column]
 
 
 def _dimension_column(frame: pd.DataFrame, dimension_label: str) -> str | None:

@@ -49,6 +49,41 @@ def test_segment_insight_compares_only_nonsuppressed_segments() -> None:
     assert "не доказывает причину" in insight.limitation
 
 
+def test_segment_insight_reports_no_difference_for_equal_eligible_rates() -> None:
+    segments = pd.DataFrame(
+        {
+            "region": ["North", "South"],
+            "students": [60, 40],
+            "completion_rate": [0.75, 0.75],
+            "suppressed": [False, False],
+        }
+    )
+
+    insight = segment_insight(segments, "регион")
+
+    assert insight.audience_size == 100
+    assert "нет наблюдаемой разницы" in insight.observation.lower()
+
+
+def test_segment_insight_uses_rate_with_largest_measured_gap() -> None:
+    segments = pd.DataFrame(
+        {
+            "region": ["North", "South"],
+            "students": [60, 40],
+            "completion_rate": [0.70, 0.60],
+            "activation_rate": [0.90, 0.40],
+            "churn_rate": [0.20, 0.25],
+            "suppressed": [False, False],
+        }
+    )
+
+    insight = segment_insight(segments, "регион")
+
+    assert "доля активировавшихся" in insight.observation
+    assert "90.0%" in insight.observation
+    assert "40.0%" in insight.observation
+
+
 def test_empty_segment_returns_honest_message() -> None:
     insight = segment_insight(pd.DataFrame(), "регион")
 
