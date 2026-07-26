@@ -6,6 +6,8 @@
 .mypy_cache/
 __pycache__/
 data/raw/
+# Version stores backing atomic OULAD destination symlinks.
+.*.versions/
 artifacts/
 *.duckdb
 *.joblib

@@ -1,4 +1,5 @@
 import hashlib
+import os
 import zipfile
 from io import BytesIO
 from pathlib import Path
@@ -72,6 +73,21 @@ def test_download_dataset_validates_before_replacing_destination(
     assert not (destination / "previous.txt").exists()
     assert (destination / "studentInfo.csv").is_file()
     assert destination.is_symlink()
+
+
+def test_download_supports_relative_destination_paths(
+    demo_data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tmp_path / "project"
+    project.mkdir()
+    monkeypatch.chdir(project)
+    destination = Path("data/raw")
+    expected = _mock_download(monkeypatch, _dataset_archive(demo_data_dir))
+
+    assert download_dataset(destination, "https://example.test/oulad.zip", expected) == destination
+    assert destination.is_symlink()
+    assert (destination / "studentInfo.csv").is_file()
+    assert os.readlink(destination).startswith(".raw.versions/")
 
 
 def test_download_keeps_old_destination_after_checksum_failure(

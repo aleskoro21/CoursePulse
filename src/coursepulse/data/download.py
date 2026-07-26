@@ -116,7 +116,8 @@ def _atomic_exchange(first: Path, second: Path) -> None:
 
 def _new_pointer(destination: Path, version: Path) -> Path:
     pointer = destination.parent / f".{destination.name}-pointer-{uuid.uuid4().hex}"
-    os.symlink(version, pointer, target_is_directory=True)
+    version_target = os.path.relpath(version, start=destination.parent)
+    os.symlink(version_target, pointer, target_is_directory=True)
     return pointer
 
 
