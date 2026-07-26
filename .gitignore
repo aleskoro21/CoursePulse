@@ -1,1 +1,13 @@
+.venv/
+.env
+.DS_Store
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+__pycache__/
+data/raw/
+artifacts/
+*.duckdb
+*.joblib
+.streamlit/secrets.toml
 .worktrees/
