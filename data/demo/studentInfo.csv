@@ -1,0 +1,81 @@
+code_module,code_presentation,id_student,gender,region,highest_education,imd_band,age_band,num_of_prev_attempts,studied_credits,disability,final_result
+AAA,2013J,10000,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+AAA,2013J,10001,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+AAA,2013J,10002,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+AAA,2013J,10003,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+AAA,2013J,10004,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Pass
+AAA,2013J,10005,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Fail
+AAA,2013J,10006,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Withdrawn
+AAA,2013J,10007,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Distinction
+AAA,2013J,10008,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Pass
+AAA,2013J,10009,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Fail
+AAA,2013J,10010,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Withdrawn
+AAA,2013J,10011,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Distinction
+AAA,2013J,10012,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+AAA,2013J,10013,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+AAA,2013J,10014,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+AAA,2013J,10015,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+AAA,2013J,10016,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Pass
+AAA,2013J,10017,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Fail
+AAA,2013J,10018,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Withdrawn
+AAA,2013J,10019,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Distinction
+AAA,2013J,10020,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Pass
+AAA,2013J,10021,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Fail
+AAA,2013J,10022,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Withdrawn
+AAA,2013J,10023,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Distinction
+AAA,2013J,10024,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+AAA,2013J,10025,F,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+AAA,2013J,10026,F,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+AAA,2013J,10027,F,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+AAA,2013J,10028,F,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Pass
+AAA,2013J,10029,F,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Fail
+AAA,2013J,10030,F,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Withdrawn
+AAA,2013J,10031,F,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Distinction
+AAA,2013J,10032,F,North Region,A Level or Equivalent,20-30%,0-35,2,60,N,Pass
+AAA,2013J,10033,F,North Region,A Level or Equivalent,20-30%,0-35,0,60,N,Fail
+AAA,2013J,10034,F,North Region,A Level or Equivalent,20-30%,0-35,1,60,N,Withdrawn
+AAA,2013J,10035,F,North Region,A Level or Equivalent,20-30%,0-35,2,60,N,Distinction
+AAA,2013J,10036,F,North Region,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+AAA,2013J,10037,F,North Region,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+AAA,2013J,10038,F,North Region,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+AAA,2013J,10039,F,North Region,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+BBB,2014J,10100,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+BBB,2014J,10101,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+BBB,2014J,10102,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+BBB,2014J,10103,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+BBB,2014J,10104,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Pass
+BBB,2014J,10105,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Fail
+BBB,2014J,10106,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Withdrawn
+BBB,2014J,10107,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Distinction
+BBB,2014J,10108,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Pass
+BBB,2014J,10109,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Fail
+BBB,2014J,10110,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Withdrawn
+BBB,2014J,10111,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Distinction
+BBB,2014J,10112,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+BBB,2014J,10113,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+BBB,2014J,10114,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+BBB,2014J,10115,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+BBB,2014J,10116,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Pass
+BBB,2014J,10117,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Fail
+BBB,2014J,10118,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Withdrawn
+BBB,2014J,10119,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Distinction
+BBB,2014J,10120,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Pass
+BBB,2014J,10121,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Fail
+BBB,2014J,10122,M,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Withdrawn
+BBB,2014J,10123,M,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Distinction
+BBB,2014J,10124,M,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+BBB,2014J,10125,F,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+BBB,2014J,10126,F,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+BBB,2014J,10127,F,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Distinction
+BBB,2014J,10128,F,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Pass
+BBB,2014J,10129,F,Scotland,A Level or Equivalent,20-30%,0-35,2,60,N,Fail
+BBB,2014J,10130,F,Scotland,A Level or Equivalent,20-30%,0-35,0,60,N,Withdrawn
+BBB,2014J,10131,F,Scotland,A Level or Equivalent,20-30%,0-35,1,60,N,Distinction
+BBB,2014J,10132,F,North Region,A Level or Equivalent,20-30%,0-35,2,60,N,Pass
+BBB,2014J,10133,F,North Region,A Level or Equivalent,20-30%,0-35,0,60,N,Fail
+BBB,2014J,10134,F,North Region,A Level or Equivalent,20-30%,0-35,1,60,N,Withdrawn
+BBB,2014J,10135,F,North Region,A Level or Equivalent,20-30%,0-35,2,60,N,Distinction
+BBB,2014J,10136,F,North Region,A Level or Equivalent,20-30%,0-35,0,60,N,Pass
+BBB,2014J,10137,F,North Region,A Level or Equivalent,20-30%,0-35,1,60,N,Fail
+BBB,2014J,10138,F,North Region,A Level or Equivalent,20-30%,0-35,2,60,N,Withdrawn
+BBB,2014J,10139,F,North Region,A Level or Equivalent,20-30%,0-35,0,60,N,
