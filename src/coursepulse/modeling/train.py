@@ -5,7 +5,7 @@
 import json
 import os
 import shutil
-import tempfile
+import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import cast
@@ -180,25 +180,47 @@ def train_churn_model(frame: pd.DataFrame) -> ModelReport:
     return report
 
 
+def resolve_model_artifacts(artifact_dir: Path) -> tuple[Path, Path]:
+    """Return the public paths for the currently published model pair."""
+    current = Path(artifact_dir) / "model" / "current"
+    model_path = current / "churn_model.joblib"
+    report_path = current / "model_report.json"
+    if not model_path.is_file() or not report_path.is_file():
+        raise FileNotFoundError(f"No complete churn model is published at {current}")
+    return model_path, report_path
+
+
 def save_model_artifacts(
     model: Pipeline, report: ModelReport, artifact_dir: Path
 ) -> tuple[Path, Path]:
-    """Stage model outputs in a temporary directory before atomic file promotion."""
-    destination = Path(artifact_dir)
-    destination.mkdir(parents=True, exist_ok=True)
-    temporary_dir = Path(tempfile.mkdtemp(prefix=".coursepulse-model-", dir=destination))
-    model_path = destination / "churn_model.joblib"
-    report_path = destination / "model_report.json"
+    """Publish a complete versioned model pair through one atomic pointer swap."""
+    model_root = Path(artifact_dir) / "model"
+    versions = model_root / ".versions"
+    model_root.mkdir(parents=True, exist_ok=True)
+    versions.mkdir(exist_ok=True)
+    version_id = uuid.uuid4().hex
+    staging = model_root / f".staging-{version_id}"
+    version = versions / version_id
+    current = model_root / "current"
+    pointer = model_root / f".current-{version_id}"
+    published = False
     try:
-        staged_model = temporary_dir / model_path.name
-        staged_report = temporary_dir / report_path.name
-        joblib.dump(model, staged_model)
-        staged_report.write_text(
+        staging.mkdir()
+        joblib.dump(model, staging / "churn_model.joblib")
+        (staging / "model_report.json").write_text(
             json.dumps(asdict(report), ensure_ascii=False, sort_keys=True, indent=2) + "\n",
             encoding="utf-8",
         )
-        os.replace(staged_model, model_path)
-        os.replace(staged_report, report_path)
+        os.replace(staging, version)
+        target = os.path.relpath(version, start=model_root)
+        os.symlink(target, pointer, target_is_directory=True)
+        os.replace(pointer, current)
+        published = True
     finally:
-        shutil.rmtree(temporary_dir, ignore_errors=True)
-    return model_path, report_path
+        if staging.exists():
+            shutil.rmtree(staging, ignore_errors=True)
+        if pointer.is_symlink():
+            pointer.unlink()
+        if not published and version.exists():
+            shutil.rmtree(version, ignore_errors=True)
+    return resolve_model_artifacts(artifact_dir)
