@@ -2,18 +2,23 @@ import platform
 from pathlib import Path
 from typing import Annotated
 
+import duckdb
 import typer
 
 from coursepulse.config import Settings
 from coursepulse.data.download import OULAD_SHA256, OULAD_URL, download_dataset
 from coursepulse.data.validate import validate_oulad
+from coursepulse.modeling.features import load_model_frame
+from coursepulse.modeling.train import fit_churn_model, save_model_artifacts
 from coursepulse.warehouse.build import build_warehouse
 
 app = typer.Typer(no_args_is_help=True)
 data_app = typer.Typer(no_args_is_help=True)
 warehouse_app = typer.Typer(no_args_is_help=True)
+model_app = typer.Typer(no_args_is_help=True)
 app.add_typer(data_app, name="data")
 app.add_typer(warehouse_app, name="warehouse")
+app.add_typer(model_app, name="model")
 
 
 @app.callback()
@@ -71,3 +76,20 @@ def build_warehouse_command(
     typer.echo(f"Student-course rows: {report.student_courses}")
     typer.echo(f"Weekly activity rows: {report.weekly_rows}")
     typer.echo(f"Database: {report.database_path}")
+
+
+@model_app.command("train")
+def train_model_command(
+    database: Annotated[
+        Path | None, typer.Option("--database", help="DuckDB warehouse database file.")
+    ] = None,
+) -> None:
+    """Train the churn model using the latest presentation as the holdout set."""
+    settings = Settings.from_env()
+    database_path = database or settings.artifact_dir / "coursepulse.duckdb"
+    with duckdb.connect(str(database_path), read_only=True) as connection:
+        frame = load_model_frame(connection)
+    model, report = fit_churn_model(frame)
+    model_path, report_path = save_model_artifacts(model, report, settings.artifact_dir)
+    typer.echo(f"Model: {model_path}")
+    typer.echo(f"Report: {report_path}")
