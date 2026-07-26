@@ -1,0 +1,63 @@
+import duckdb
+import pytest
+
+from coursepulse.warehouse.build import build_warehouse
+
+
+@pytest.fixture
+def metric_connection(demo_data_dir, tmp_path):
+    database = tmp_path / "coursepulse.duckdb"
+    build_warehouse(demo_data_dir, database)
+    connection = duckdb.connect(str(database), read_only=True)
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+def test_funnel_is_monotonic(metric_connection) -> None:
+    from coursepulse.metrics.funnel import CourseFilter, get_funnel
+
+    result = get_funnel(metric_connection, CourseFilter())
+
+    assert result["students"].is_monotonic_decreasing
+    assert list(result["step"]) == [
+        "registered",
+        "vle_started",
+        "first_assessment",
+        "activated",
+        "regular_learning",
+        "completed",
+    ]
+    assert result.loc[0, "conversion_from_previous"] == 1.0
+
+
+def test_retention_uses_week_zero_cohort_size(metric_connection) -> None:
+    from coursepulse.metrics.funnel import CourseFilter
+    from coursepulse.metrics.retention import get_retention
+
+    result = get_retention(metric_connection, CourseFilter())
+    cohort = result[result["cohort_start"] == result["cohort_start"].min()]
+
+    assert cohort["cohort_size"].nunique() == 1
+    assert cohort.loc[cohort["week"] == 0, "retention"].iloc[0] == 1.0
+
+
+def test_small_segment_is_suppressed(metric_connection) -> None:
+    from coursepulse.metrics.funnel import CourseFilter
+    from coursepulse.metrics.segments import get_segments
+
+    result = get_segments(metric_connection, "region", CourseFilter())
+    small = result[result["students"] < 30]
+
+    assert not small.empty
+    assert small["completion_rate"].isna().all()
+    assert small["suppressed"].all()
+
+
+def test_dimension_is_limited_to_the_supported_allowlist(metric_connection) -> None:
+    from coursepulse.metrics.funnel import CourseFilter
+    from coursepulse.metrics.segments import get_segments
+
+    with pytest.raises(ValueError, match="Unsupported segment dimension"):
+        get_segments(metric_connection, "region; DROP TABLE student_course", CourseFilter())
