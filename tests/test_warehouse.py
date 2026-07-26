@@ -1,0 +1,82 @@
+import duckdb
+
+from coursepulse.warehouse.build import build_warehouse
+
+
+def test_student_course_has_unique_grain(demo_data_dir, tmp_path):
+    database = tmp_path / "coursepulse.duckdb"
+    report = build_warehouse(demo_data_dir, database)
+
+    with duckdb.connect(str(database), read_only=True) as connection:
+        duplicates = connection.sql("""
+            SELECT COUNT(*) - COUNT(DISTINCT
+                code_module || ':' || code_presentation || ':' || id_student
+            ) FROM student_course
+        """).fetchone()[0]
+
+    assert report.student_courses > 0
+    assert duplicates == 0
+
+
+def test_day_14_features_ignore_late_activity(demo_data_dir, tmp_path):
+    database = tmp_path / "coursepulse.duckdb"
+    build_warehouse(demo_data_dir, database)
+
+    with duckdb.connect(str(database), read_only=True) as connection:
+        row = connection.sql("""
+            SELECT clicks_14d, clicks_total
+            FROM student_course
+            WHERE id_student = 10001
+        """).fetchone()
+
+    assert row[0] < row[1]
+
+
+def test_feature_windows_and_outcome_flags_follow_metric_definitions(demo_data_dir, tmp_path):
+    database = tmp_path / "coursepulse.duckdb"
+    build_warehouse(demo_data_dir, database)
+
+    with duckdb.connect(str(database), read_only=True) as connection:
+        activated = connection.sql("""
+            SELECT
+                clicks_14d,
+                active_days_14d,
+                content_types_14d,
+                submitted_first_assessment_14d,
+                early_average_score,
+                activated,
+                regular_learner,
+                completed,
+                churned
+            FROM student_course
+            WHERE id_student = 10000
+        """).fetchone()
+        withdrawn = connection.sql("""
+            SELECT completed, churned
+            FROM student_course
+            WHERE id_student = 10002
+        """).fetchone()
+        unknown = connection.sql("""
+            SELECT final_result, churned
+            FROM student_course
+            WHERE id_student = 10139
+        """).fetchone()
+
+    assert activated == (2, 1, 1, True, 50.0, True, False, True, False)
+    assert withdrawn == (False, True)
+    assert unknown == ("Unknown", True)
+
+
+def test_weekly_activity_uses_each_students_first_activity_date(demo_data_dir, tmp_path):
+    database = tmp_path / "coursepulse.duckdb"
+    build_warehouse(demo_data_dir, database)
+
+    with duckdb.connect(str(database), read_only=True) as connection:
+        rows = connection.sql("""
+            SELECT first_activity_date, cohort_week, clicks
+            FROM weekly_activity
+            WHERE id_student = 10000
+            ORDER BY cohort_week
+        """).fetchall()
+
+    assert rows == [(7, 0, 2), (7, 2, 1)]

@@ -7,10 +7,13 @@ import typer
 from coursepulse.config import Settings
 from coursepulse.data.download import OULAD_SHA256, OULAD_URL, download_dataset
 from coursepulse.data.validate import validate_oulad
+from coursepulse.warehouse.build import build_warehouse
 
 app = typer.Typer(no_args_is_help=True)
 data_app = typer.Typer(no_args_is_help=True)
+warehouse_app = typer.Typer(no_args_is_help=True)
 app.add_typer(data_app, name="data")
+app.add_typer(warehouse_app, name="warehouse")
 
 
 @app.callback()
@@ -48,3 +51,23 @@ def validate_command(
     typer.echo(f"Validated {report.files} files")
     for filename, row_count in report.rows.items():
         typer.echo(f"{filename}: {row_count}")
+
+
+@warehouse_app.command("build")
+def build_warehouse_command(
+    source: Annotated[
+        Path | None, typer.Option("--source", help="Directory containing OULAD CSV files.")
+    ] = None,
+    output: Annotated[
+        Path | None, typer.Option("--output", help="Destination DuckDB database file.")
+    ] = None,
+) -> None:
+    """Build analytical DuckDB tables from validated OULAD CSV files."""
+    settings = Settings.from_env()
+    report = build_warehouse(
+        source or settings.data_dir,
+        output or settings.artifact_dir / "coursepulse.duckdb",
+    )
+    typer.echo(f"Student-course rows: {report.student_courses}")
+    typer.echo(f"Weekly activity rows: {report.weekly_rows}")
+    typer.echo(f"Database: {report.database_path}")
