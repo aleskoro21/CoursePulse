@@ -30,19 +30,15 @@ def _filter_parameters(filters: CourseFilter) -> list[str | None]:
     ]
 
 
-def get_funnel(
-    connection: duckdb.DuckDBPyConnection, filters: CourseFilter
-) -> pd.DataFrame:
+def get_funnel(connection: duckdb.DuckDBPyConnection, filters: CourseFilter) -> pd.DataFrame:
     """Return cumulative funnel sizes and transition metrics for selected courses."""
-    result = connection.execute(
-        _sql_resource("funnel.sql"), _filter_parameters(filters)
-    ).fetchdf()
+    result = connection.execute(_sql_resource("funnel.sql"), _filter_parameters(filters)).fetchdf()
     result = result.sort_values("position").reset_index(drop=True)
     result["students"] = result["students"].astype(int)
-    result["conversion_from_previous"] = (
-        result["students"] / result["students"].shift(1)
-    ).fillna(1.0)
+    result["conversion_from_previous"] = (result["students"] / result["students"].shift(1)).fillna(
+        1.0
+    )
     result["lost_from_previous"] = (
-        result["students"].shift(1) - result["students"]
-    ).fillna(0).astype(int)
+        (result["students"].shift(1) - result["students"]).fillna(0).astype(int)
+    )
     return result

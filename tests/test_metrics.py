@@ -61,3 +61,15 @@ def test_dimension_is_limited_to_the_supported_allowlist(metric_connection) -> N
 
     with pytest.raises(ValueError, match="Unsupported segment dimension"):
         get_segments(metric_connection, "region; DROP TABLE student_course", CourseFilter())
+
+
+def test_metrics_return_empty_outputs_for_unknown_course(metric_connection) -> None:
+    from coursepulse.metrics.funnel import CourseFilter, get_funnel
+    from coursepulse.metrics.retention import get_retention
+    from coursepulse.metrics.segments import get_segments
+
+    filters = CourseFilter(module="UNKNOWN")
+
+    assert get_funnel(metric_connection, filters)["students"].eq(0).all()
+    assert get_retention(metric_connection, filters).empty
+    assert get_segments(metric_connection, "region", filters).empty

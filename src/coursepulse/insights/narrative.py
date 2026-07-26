@@ -20,7 +20,7 @@ _STEP_LABELS = {
     "vle_started": "первым входом в учебную среду",
     "first_assessment": "первым заданием",
     "activated": "активацией",
-    "regular_learning": "регулярным обучением",
+    "regular_learning": "регулярное обучение",
     "completed": "завершением курса",
 }
 _RATE_COLUMNS = ("completion_rate", "activation_rate", "churn_rate")
@@ -108,8 +108,7 @@ def segment_insight(frame: pd.DataFrame, dimension_label: str) -> Insight:
             audience_size=total_students,
             limitation="Равные значения не доказывают отсутствие различий по другим данным.",
             hypothesis=(
-                f"Собрать больше наблюдений по признаку «{dimension_label}» и повторить "
-                "расчёт."
+                f"Собрать больше наблюдений по признаку «{dimension_label}» и повторить расчёт."
             ),
         )
 
@@ -132,8 +131,7 @@ def segment_insight(frame: pd.DataFrame, dimension_label: str) -> Insight:
         ),
         audience_size=audience_size,
         limitation=(
-            "Разница между сегментами не доказывает причину и не включает "
-            "подавленные малые группы."
+            "Разница между сегментами не доказывает причину и не включает подавленные малые группы."
         ),
         hypothesis=(
             f"Собрать больше наблюдений по признаку «{dimension_label}» и проверить, "

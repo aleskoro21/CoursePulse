@@ -22,9 +22,7 @@ def main() -> None:
             reduced_motion="reduce",
         )
         page.goto(APP_URL, wait_until="networkidle", timeout=60_000)
-        page.get_by_role("heading", name="CoursePulse", exact=True).wait_for(
-            timeout=30_000
-        )
+        page.get_by_role("heading", name="CoursePulse", exact=True).wait_for(timeout=30_000)
         page.locator('[data-testid="stPlotlyChart"]').first.wait_for(timeout=30_000)
         page.get_by_role("radio", name="Обзор", exact=True).check(force=True)
         page.locator('[data-testid="stMetric"]').first.wait_for(timeout=30_000)
@@ -41,9 +39,7 @@ def main() -> None:
         )
         leaked = [item for item in forbidden_fragments if item in visible_text]
         if leaked:
-            raise RuntimeError(
-                f"Dashboard contains forbidden public text: {', '.join(leaked)}"
-            )
+            raise RuntimeError(f"Dashboard contains forbidden public text: {', '.join(leaked)}")
         page.add_style_tag(
             content="""
                 *, *::before, *::after {

@@ -171,12 +171,14 @@ ROC-AUC близок к случайному ранжированию, Precision
 uv run python -m pip check
 uv run pytest -q
 uv run ruff check .
+uv run ruff format --check .
 uv run mypy src
+uv run python scripts/check_public_repo.py
 ```
 
 Тесты покрывают схему входных CSV, контрольную сумму, атомарную сборку DuckDB,
 определения метрик, подавление малых сегментов, временной holdout, контракт
-модели и запуск Streamlit.
+модели, запуск Streamlit и отсутствие внутренних материалов в публичном дереве.
 
 Скриншот пересоздаётся из работающего приложения:
 
@@ -201,7 +203,8 @@ uv run python scripts/capture_dashboard.py
 
 ## Локальный запуск
 
-Нужны Python 3.11 или 3.12 и [uv](https://docs.astral.sh/uv/).
+Проверенные версии Python: 3.11.14 и 3.12.13. Для управления окружением нужен
+[uv](https://docs.astral.sh/uv/).
 
 Демонстрационный срез уже находится в репозитории:
 
@@ -230,7 +233,7 @@ src/coursepulse/
 ├── app.py         # Streamlit-интерфейс
 └── cli.py         # команды coursepulse
 docs/              # методология и словарь данных
-scripts/           # воспроизводимый захват скриншота
+scripts/           # захват скриншота и проверка публичного дерева
 tests/             # unit, integration и smoke-тесты
 ```
 

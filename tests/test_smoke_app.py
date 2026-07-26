@@ -11,8 +11,7 @@ from coursepulse.modeling.features import FEATURE_COLUMNS
 from coursepulse.warehouse.build import build_warehouse
 
 BUILD_COMMAND = (
-    "uv run coursepulse warehouse build --source data/demo "
-    "--output artifacts/coursepulse.duckdb"
+    "uv run coursepulse warehouse build --source data/demo --output artifacts/coursepulse.duckdb"
 )
 TRAIN_COMMAND = "uv run coursepulse model train"
 INSIGHT_FIELDS = ("Наблюдение:", "Размер аудитории:", "Ограничение:", "Гипотеза:")
@@ -138,9 +137,7 @@ def test_model_page_distinguishes_global_and_filtered_scopes(
     assert [element.value for element in app.metric] == global_metrics
     assert "не зависят от фильтров в боковой панели" in visible
     assert "Выбранный сегмент: курс AAA" in visible
-    assert "Precision, точность сигналов ухода" in [
-        element.label for element in app.metric
-    ]
+    assert "Precision, точность сигналов ухода" in [element.label for element in app.metric]
     assert "Accuracy, общая доля верных ответов" in visible
 
 

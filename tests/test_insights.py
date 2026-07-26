@@ -28,6 +28,20 @@ def test_funnel_insight_returns_insufficient_data_for_empty_frame() -> None:
     assert "собрать" in insight.hypothesis.lower()
 
 
+def test_funnel_insight_uses_natural_regular_learning_label() -> None:
+    funnel = pd.DataFrame(
+        {
+            "step": ["activated", "regular_learning"],
+            "students": [80, 0],
+            "lost_from_previous": [0, 80],
+        }
+    )
+
+    insight = funnel_insight(funnel)
+
+    assert "Перед этапом «регулярное обучение»" in insight.observation
+
+
 def test_segment_insight_compares_only_nonsuppressed_segments() -> None:
     segments = pd.DataFrame(
         {

@@ -41,9 +41,7 @@ def _dataset_archive(
         for csv_file in demo_data_dir.glob("*.csv"):
             if missing_final_result and csv_file.name == "studentInfo.csv":
                 frame = pd.read_csv(csv_file).drop(columns=["final_result"])
-                package.writestr(
-                    f"anonymisedData/{csv_file.name}", frame.to_csv(index=False)
-                )
+                package.writestr(f"anonymisedData/{csv_file.name}", frame.to_csv(index=False))
             else:
                 package.writestr(f"anonymisedData/{csv_file.name}", csv_file.read_bytes())
         if unsafe_path:
