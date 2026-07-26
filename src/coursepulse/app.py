@@ -356,7 +356,7 @@ def _render_filters(connection: duckdb.DuckDBPyConnection) -> CourseFilter:
         help="Набор соответствует запуску курса в OULAD.",
     )
     presentation = None if presentation_label == "Все наборы" else presentation_label
-    st.sidebar.caption("Фильтры применяются к метрикам из DuckDB.")
+    st.sidebar.caption("Фильтры применяются к аналитике и распределению риска.")
     return CourseFilter(module=module, presentation=presentation)
 
 

@@ -48,3 +48,9 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 python_version = "3.11"
 strict = true
 packages = ["coursepulse"]
+
+[dependency-groups]
+dev = [
+    "pip>=26.1.2",
+    "playwright>=1.61.0",
+]
