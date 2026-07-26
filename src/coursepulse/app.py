@@ -3,6 +3,7 @@
 # mypy: disable-error-code=import-untyped
 
 import json
+import math
 import os
 from collections.abc import Sequence
 from pathlib import Path
@@ -35,13 +36,30 @@ PRIMARY = "#176B45"
 WARNING = "#C9702B"
 DANGER = "#B84236"
 GRID = "#DCE2DD"
-RETENTION_SCALE = [
-    [0.0, "#EEF3EF"],
-    [0.25, "#D8E6DC"],
-    [0.5, "#B8D2C1"],
-    [0.75, "#84B69A"],
-    [1.0, PRIMARY],
-]
+RETENTION_SCALE = [[0.0, "#FFFFFF"], [0.5, "#DDE9E1"], [1.0, "#9DBFAA"]]
+STUDENT_COURSE_REQUIRED_COLUMNS = {
+    "code_module",
+    "code_presentation",
+    "clicks_total",
+    "submitted_first_assessment_14d",
+    "activated",
+    "regular_learner",
+    "completed",
+    "churned",
+    "age_band",
+    "region",
+    "highest_education",
+    "disability",
+    "num_of_prev_attempts",
+    *FEATURE_COLUMNS,
+}
+WEEKLY_ACTIVITY_REQUIRED_COLUMNS = {
+    "code_module",
+    "code_presentation",
+    "id_student",
+    "first_activity_date",
+    "cohort_week",
+}
 
 STEP_LABELS = {
     "registered": "Зарегистрированы",
@@ -78,17 +96,24 @@ FEATURE_LABELS = {
 }
 
 
-@st.cache_resource(show_spinner=False)  # type: ignore[untyped-decorator]
+@st.cache_resource(show_spinner=False)
 def open_database(path: Path) -> duckdb.DuckDBPyConnection:
     """Open the analytical database as a cached read-only resource."""
     return duckdb.connect(str(path), read_only=True)
 
 
-@st.cache_data(show_spinner=False)  # type: ignore[untyped-decorator]
+@st.cache_data(show_spinner=False)
 def load_model_report(path: Path) -> ModelReport:
     """Load a published report into the typed model contract."""
     payload = json.loads(path.read_text(encoding="utf-8"))
-    coefficients = tuple(Coefficient(**item) for item in payload.pop("coefficients"))
+    if not isinstance(payload, dict):
+        raise ValueError("Model report must be a JSON object")
+    coefficient_payload = payload.pop("coefficients", None)
+    if not isinstance(coefficient_payload, list):
+        raise ValueError("Model report coefficients must be a list")
+    coefficients = tuple(Coefficient(**item) for item in coefficient_payload)
+    if "confusion_matrix" not in payload or "train_presentations" not in payload:
+        raise ValueError("Model report is missing required fields")
     matrix_rows = tuple(tuple(int(value) for value in row) for row in payload["confusion_matrix"])
     payload["confusion_matrix"] = cast(
         tuple[tuple[int, int], tuple[int, int]], matrix_rows
@@ -97,7 +122,7 @@ def load_model_report(path: Path) -> ModelReport:
     return ModelReport(coefficients=coefficients, **payload)
 
 
-@st.cache_resource(show_spinner=False)  # type: ignore[untyped-decorator]
+@st.cache_resource(show_spinner=False)
 def load_model(path: Path) -> Any:
     """Load the published churn pipeline once per artifact path."""
     return joblib.load(path)
@@ -242,8 +267,10 @@ def _empty_insight(message: str) -> Insight:
     )
 
 
-def _render_insight(insight: Insight) -> None:
-    st.subheader("Проверяемый вывод")
+def _render_insight(
+    insight: Insight, *, title: str = "Проверяемый вывод"
+) -> None:
+    st.subheader(title)
     st.markdown(f"**Наблюдение:** {insight.observation}")
     st.markdown(f"**Размер аудитории:** {_format_count(insight.audience_size)}")
     st.markdown(f"**Ограничение:** {insight.limitation}")
@@ -264,11 +291,28 @@ def _require_database() -> duckdb.DuckDBPyConnection:
         if not path.is_file():
             raise FileNotFoundError(path)
         connection = open_database(path)
-        connection.execute("SELECT 1 FROM student_course LIMIT 1")
+        _validate_warehouse_contract(connection)
         return connection
-    except (duckdb.Error, OSError):
+    except (duckdb.Error, OSError, ValueError):
         st.error(f"База данных недоступна. Выполните: `{BUILD_COMMAND}`")
         st.stop()
+
+
+def _table_columns(
+    connection: duckdb.DuckDBPyConnection, table: str
+) -> set[str]:
+    rows = connection.execute(f"PRAGMA table_info('{table}')").fetchall()
+    return {str(row[1]) for row in rows}
+
+
+def _validate_warehouse_contract(connection: duckdb.DuckDBPyConnection) -> None:
+    student_columns = _table_columns(connection, "student_course")
+    missing_student = STUDENT_COURSE_REQUIRED_COLUMNS.difference(student_columns)
+    weekly_columns = _table_columns(connection, "weekly_activity")
+    missing_weekly = WEEKLY_ACTIVITY_REQUIRED_COLUMNS.difference(weekly_columns)
+    if missing_student or missing_weekly:
+        missing = sorted(missing_student.union(missing_weekly))
+        raise ValueError(f"Warehouse is missing required columns: {', '.join(missing)}")
 
 
 def _filter_options(
@@ -335,7 +379,7 @@ def _overview_metrics(
         filters.presentation,
         filters.presentation,
     ]
-    frame = cast(pd.DataFrame, connection.execute(query, parameters).fetchdf())
+    frame = connection.execute(query, parameters).fetchdf()
     return frame.iloc[0]
 
 
@@ -484,6 +528,18 @@ def _render_retention(
     visible = retention.loc[retention["cohort_start"].isin(visible_cohorts)].copy()
     pivot = visible.pivot(index="cohort_start", columns="week", values="retention")
     pivot = pivot.sort_index()
+    annotations = [
+        {
+            "x": int(week),
+            "y": f"Неделя {int(cohort)}",
+            "text": _format_percent(float(value)),
+            "showarrow": False,
+            "font": {"color": TEXT, "size": 12},
+        }
+        for cohort in pivot.index
+        for week, value in pivot.loc[cohort].items()
+        if pd.notna(value)
+    ]
 
     heatmap = go.Figure(
         go.Heatmap(
@@ -493,8 +549,6 @@ def _render_retention(
             colorscale=RETENTION_SCALE,
             zmin=0,
             zmax=1,
-            texttemplate="%{z:.0%}",
-            textfont={"size": 12},
             colorbar={"title": "Доля", "tickformat": ".0%"},
             hovertemplate=(
                 "Когорта %{y}<br>Неделя курса %{x}<br>Удержание %{z:.1%}<extra></extra>"
@@ -506,7 +560,8 @@ def _render_retention(
             height=max(360, 70 + len(pivot.index) * 42),
             x_title="Неделя курса",
             y_title="Неделя первого действия",
-        )
+        ),
+        annotations=annotations,
     )
     _render_chart(
         heatmap,
@@ -524,30 +579,49 @@ def _render_retention(
     curve_cohorts = [int(value) for value in cohort_sizes.head(6).index]
     curve_frame = visible.loc[visible["cohort_start"].isin(curve_cohorts)]
     curve = go.Figure()
-    colors = ["#176B45", "#2F7D55", "#4A8C68", "#679D7C", "#84B69A", "#A4C8B0"]
-    for color, cohort in zip(colors, curve_cohorts, strict=False):
+    line_styles = [
+        (PRIMARY, "solid", "circle"),
+        (WARNING, "dash", "square"),
+        (DANGER, "dot", "diamond"),
+        (PRIMARY, "longdash", "triangle-up"),
+        (WARNING, "dashdot", "cross"),
+        (DANGER, "longdashdot", "x"),
+    ]
+    for (color, dash, symbol), cohort in zip(
+        line_styles, curve_cohorts, strict=False
+    ):
         group = curve_frame.loc[curve_frame["cohort_start"] == cohort].sort_values("week")
         curve.add_trace(
             go.Scatter(
                 x=group["week"],
                 y=group["retention"],
-                mode="lines+markers+text",
-                name=f"Неделя {cohort}",
-                line={"color": color, "width": 2},
-                marker={"size": 6, "symbol": "circle"},
-                text=[
-                    f"Неделя {cohort}" if index == len(group) - 1 else ""
-                    for index in range(len(group))
-                ],
-                textposition="middle right",
+                mode="lines+markers",
+                name=f"Когорта, неделя {cohort}",
+                line={"color": color, "width": 2, "dash": dash},
+                marker={"size": 7, "symbol": symbol, "color": color},
                 hovertemplate=(
                     f"Когорта, неделя {cohort}<br>"
                     "Неделя курса %{x}<br>Удержание %{y:.1%}<extra></extra>"
                 ),
             )
         )
+    curve_layout = _chart_layout(
+        height=520,
+        x_title="Неделя курса",
+        y_title="Удержание",
+        show_legend=True,
+    )
+    curve_layout["margin"] = {"l": 12, "r": 24, "t": 24, "b": 160}
     curve.update_layout(
-        **_chart_layout(height=420, x_title="Неделя курса", y_title="Удержание")
+        **curve_layout,
+        legend={
+            "orientation": "h",
+            "yanchor": "top",
+            "y": -0.22,
+            "xanchor": "left",
+            "x": 0,
+            "font": {"size": 12},
+        },
     )
     curve.update_yaxes(tickformat=".0%", range=[0, 1.05])
     _render_chart(
@@ -691,7 +765,111 @@ def _model_scoring_frame(
         filters.presentation,
         filters.presentation,
     ]
-    return cast(pd.DataFrame, connection.execute(query, parameters).fetchdf())
+    return connection.execute(query, parameters).fetchdf()
+
+
+class ModelArtifactsError(RuntimeError):
+    """Raised when the published model pair cannot support the risk page."""
+
+
+def _validate_model_report(report: ModelReport) -> None:
+    probabilities = {
+        "roc_auc": report.roc_auc,
+        "precision": report.precision,
+        "recall": report.recall,
+        "baseline_accuracy": report.baseline_accuracy,
+        "threshold": report.threshold,
+        "churn_rate_train": report.churn_rate_train,
+        "churn_rate_test": report.churn_rate_test,
+    }
+    if any(
+        not math.isfinite(float(value)) or not 0.0 <= float(value) <= 1.0
+        for value in probabilities.values()
+    ):
+        raise ValueError("Model report contains an invalid probability")
+    if report.train_rows <= 0 or report.test_rows <= 0:
+        raise ValueError("Model report row counts must be positive")
+    if not report.train_presentations or not report.test_presentation:
+        raise ValueError("Model report must describe its temporal split")
+    matrix = report.confusion_matrix
+    if len(matrix) != 2 or any(len(row) != 2 for row in matrix):
+        raise ValueError("Model report confusion matrix must be 2 by 2")
+    matrix_values = [int(value) for row in matrix for value in row]
+    if any(value < 0 for value in matrix_values):
+        raise ValueError("Model report confusion matrix cannot be negative")
+    if sum(matrix_values) != report.test_rows:
+        raise ValueError("Model report confusion matrix does not match test rows")
+    if report.baseline_strategy != "most_frequent":
+        raise ValueError("Model report uses an unsupported baseline")
+    if not report.coefficients:
+        raise ValueError("Model report must include coefficients")
+    for coefficient in report.coefficients:
+        if not coefficient.feature or not math.isfinite(float(coefficient.value)):
+            raise ValueError("Model report contains an invalid coefficient")
+        cleaned = coefficient.feature.removeprefix("numeric__").removeprefix(
+            "categorical__"
+        )
+        if not any(
+            cleaned == feature or cleaned.startswith(f"{feature}_")
+            for feature in FEATURE_COLUMNS
+        ):
+            raise ValueError("Model report coefficient is outside the feature contract")
+
+
+def _validate_model_contract(model: Any) -> None:
+    feature_names = getattr(model, "feature_names_in_", None)
+    if feature_names is None or [str(value) for value in feature_names] != FEATURE_COLUMNS:
+        raise ValueError("Published model uses a different feature contract")
+    if not callable(getattr(model, "predict_proba", None)):
+        raise TypeError("Published model does not provide predict_proba")
+
+
+def _prepare_model_page(
+    connection: duckdb.DuckDBPyConnection, filters: CourseFilter
+) -> tuple[ModelReport, pd.DataFrame]:
+    try:
+        model_path, report_path = resolve_model_artifacts(_artifact_dir())
+        report = load_model_report(report_path)
+        model = load_model(model_path)
+        _validate_model_report(report)
+        _validate_model_contract(model)
+        frame = _model_scoring_frame(connection, filters)
+        missing = {"code_presentation", "churned", *FEATURE_COLUMNS}.difference(
+            frame.columns
+        )
+        if missing:
+            raise ValueError(
+                f"Model scoring frame is missing columns: {', '.join(sorted(missing))}"
+            )
+        holdout = frame.loc[
+            frame["code_presentation"] == report.test_presentation
+        ].copy()
+        if holdout.empty:
+            return report, holdout
+        raw_probabilities = model.predict_proba(holdout[FEATURE_COLUMNS])
+        probability_frame = pd.DataFrame(raw_probabilities)
+        if probability_frame.shape != (len(holdout), 2):
+            raise ValueError("Model prediction output must have two class columns")
+        scores = pd.to_numeric(probability_frame.iloc[:, 1], errors="coerce")
+        if scores.isna().any() or not scores.between(0.0, 1.0).all():
+            raise ValueError("Model prediction output contains invalid probabilities")
+        holdout["score"] = scores.tolist()
+        holdout["outcome"] = holdout["churned"].map(
+            {False: "Остались", True: "Ушли"}
+        )
+        if holdout["outcome"].isna().any():
+            raise ValueError("Model scoring frame contains invalid churn outcomes")
+        return report, holdout
+    except Exception as error:
+        raise ModelArtifactsError("Published model pair is invalid") from error
+
+
+def _filter_scope_label(filters: CourseFilter) -> str:
+    module = f"курс {filters.module}" if filters.module else "все курсы"
+    presentation = (
+        f"набор {filters.presentation}" if filters.presentation else "все наборы"
+    )
+    return f"{module}, {presentation}"
 
 
 def _model_insight(report: ModelReport) -> Insight:
@@ -731,7 +909,7 @@ def _render_confusion_matrix(report: ModelReport) -> None:
     _render_chart(
         matrix,
         summary=(
-            f"Матрица ошибок рассчитана для {report.test_rows} студентов "
+            f"Глобальная матрица ошибок рассчитана для {report.test_rows} студентов "
             f"при пороге {report.threshold:.2f}."
         ),
         key="model_confusion_matrix",
@@ -767,24 +945,20 @@ def _render_model_coefficients(coefficients: Sequence[Coefficient]) -> None:
 
 
 def _render_score_distribution(
-    connection: duckdb.DuckDBPyConnection,
-    filters: CourseFilter,
-    model: Any,
+    holdout: pd.DataFrame,
     report: ModelReport,
+    filters: CourseFilter,
 ) -> None:
-    frame = _model_scoring_frame(connection, filters)
-    holdout = frame.loc[frame["code_presentation"] == report.test_presentation].copy()
+    st.caption(
+        f"Выбранный сегмент: {_filter_scope_label(filters)}. "
+        "Фильтры боковой панели применяются только к этому распределению."
+    )
     if holdout.empty:
         st.info(
-            "В выбранных фильтрах нет студентов из отложенного набора "
+            "В выбранном сегменте нет студентов из отложенного набора "
             f"{report.test_presentation}."
         )
         return
-    probabilities = model.predict_proba(holdout[FEATURE_COLUMNS])[:, 1]
-    holdout["score"] = probabilities
-    holdout["outcome"] = holdout["churned"].map(
-        {False: "Остались", True: "Ушли"}
-    )
     score_chart = go.Figure()
     for label, color in (("Остались", PRIMARY), ("Ушли", DANGER)):
         group = holdout.loc[holdout["outcome"] == label]
@@ -820,8 +994,8 @@ def _render_score_distribution(
     _render_chart(
         score_chart,
         summary=(
-            f"Распределение рассчитано для {len(holdout)} студентов отложенного "
-            f"набора {report.test_presentation}. Серии подписаны исходом."
+            f"В выбранном сегменте распределение рассчитано для {len(holdout)} "
+            f"студентов отложенного набора {report.test_presentation}."
         ),
         key="model_score_distribution",
     )
@@ -831,19 +1005,15 @@ def _render_churn(
     connection: duckdb.DuckDBPyConnection, filters: CourseFilter
 ) -> None:
     st.header("Риск ухода")
+    st.subheader("Глобальная временная оценка модели")
+    st.caption(
+        "ROC-AUC, Precision, Recall, матрица ошибок, Accuracy, базовая модель "
+        "и коэффициенты зафиксированы при обучении. Они не зависят от фильтров "
+        "в боковой панели."
+    )
     try:
-        model_path, report_path = resolve_model_artifacts(_artifact_dir())
-        report = load_model_report(report_path)
-        model = load_model(model_path)
-    except (
-        EOFError,
-        FileNotFoundError,
-        KeyError,
-        OSError,
-        TypeError,
-        ValueError,
-        json.JSONDecodeError,
-    ):
+        report, holdout = _prepare_model_page(connection, filters)
+    except ModelArtifactsError:
         st.error(f"Модель недоступна. Выполните: `{TRAIN_COMMAND}`")
         _render_insight(
             _empty_insight("Опубликованная модель и отчёт пока недоступны.")
@@ -852,21 +1022,34 @@ def _render_churn(
 
     metric_columns = st.columns(3)
     metric_columns[0].metric("ROC-AUC", _format_percent(report.roc_auc), border=True)
-    metric_columns[1].metric("Точность", _format_percent(report.precision), border=True)
-    metric_columns[2].metric("Полнота", _format_percent(report.recall), border=True)
+    metric_columns[1].metric(
+        "Precision, точность сигналов ухода",
+        _format_percent(report.precision),
+        border=True,
+    )
+    metric_columns[2].metric(
+        "Recall, полнота случаев ухода",
+        _format_percent(report.recall),
+        border=True,
+    )
     st.caption(
-        f"Отложенный набор: {report.test_presentation}. "
+        f"Глобальный отложенный набор: {report.test_presentation}. "
         f"Порог классификации: {report.threshold:.2f}."
     )
 
-    st.subheader("Матрица ошибок")
+    st.subheader("Глобальная матрица ошибок")
     _render_confusion_matrix(report)
 
     true_negative, false_positive = report.confusion_matrix[0]
     false_negative, true_positive = report.confusion_matrix[1]
+    st.caption(
+        f"Глобальные ошибки при пороге {report.threshold:.2f}: "
+        f"{false_positive} ложных тревог и {false_negative} пропусков ухода."
+    )
     model_accuracy = (
         (true_negative + true_positive) / report.test_rows if report.test_rows else 0.0
     )
+    st.subheader("Сравнение Accuracy с глобальной базовой моделью")
     baseline_chart = go.Figure(
         go.Bar(
             x=["Логистическая модель", "Частый класс"],
@@ -877,35 +1060,41 @@ def _render_churn(
                 _format_percent(report.baseline_accuracy),
             ],
             textposition="auto",
-            hovertemplate="%{x}<br>Точность %{y:.1%}<extra></extra>",
+            hovertemplate=(
+                "%{x}<br>Accuracy, общая доля верных ответов: "
+                "%{y:.1%}<extra></extra>"
+            ),
         )
     )
     baseline_chart.update_layout(
-        **_chart_layout(height=340, y_title="Доля верных ответов")
+        **_chart_layout(
+            height=340,
+            y_title="Accuracy, общая доля верных ответов",
+        )
     )
     baseline_chart.update_yaxes(tickformat=".0%", range=[0, 1])
     _render_chart(
         baseline_chart,
         summary=(
-            f"Точность модели {_format_percent(model_accuracy)}, "
-            f"базового частого класса {_format_percent(report.baseline_accuracy)}."
+            "Глобальная Accuracy, общая доля верных ответов: "
+            f"модель {_format_percent(model_accuracy)}, частый класс "
+            f"{_format_percent(report.baseline_accuracy)}."
         ),
         key="model_baseline",
     )
 
-    st.subheader("Факторы модели")
+    st.subheader("Глобальные коэффициенты модели")
     st.caption(
-        "Коэффициенты показывают связь с расчётным риском после преобразования признаков."
+        "Коэффициенты рассчитаны при глобальном обучении и не меняются "
+        "при выборе курса или набора."
     )
     _render_model_coefficients(report.coefficients)
 
-    st.subheader("Распределение оценок риска")
-    _render_score_distribution(connection, filters, model, report)
-    st.caption(
-        f"Ошибки при пороге {report.threshold:.2f}: "
-        f"{false_positive} ложных тревог и {false_negative} пропусков ухода."
+    st.subheader("Распределение риска в выбранном сегменте")
+    _render_score_distribution(holdout, report, filters)
+    _render_insight(
+        _model_insight(report), title="Проверяемый вывод: глобальная оценка"
     )
-    _render_insight(_model_insight(report))
 
 
 def main() -> None:
@@ -940,4 +1129,5 @@ def main() -> None:
         _render_churn(connection, filters)
 
 
-main()
+if __name__ == "__main__":
+    main()

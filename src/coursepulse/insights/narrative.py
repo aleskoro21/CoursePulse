@@ -45,8 +45,9 @@ def funnel_insight(frame: pd.DataFrame) -> Insight:
     if losses.dropna().empty:
         return _insufficient_data_insight()
 
-    row = frame.loc[losses.abs().idxmax()]
-    change = int(losses.loc[row.name])
+    position = int(losses.abs().argmax())
+    row = frame.iloc[position]
+    change = int(losses.iloc[position])
     step = str(row["step"])
     step_label = _STEP_LABELS.get(step, step)
     audience_size = abs(change)
