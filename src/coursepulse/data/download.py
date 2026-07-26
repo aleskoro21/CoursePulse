@@ -1,8 +1,10 @@
 """Download the official OULAD archive without exposing partial datasets."""
 
+import ctypes
 import hashlib
 import os
 import shutil
+import sys
 import tempfile
 import uuid
 import zipfile
@@ -63,22 +65,84 @@ def _find_dataset_root(extracted: Path) -> Path:
     return matches[0]
 
 
-def _replace_directory(staged: Path, destination: Path) -> None:
-    backup: Path | None = None
-    if destination.exists():
-        backup = destination.parent / f".{destination.name}-backup-{uuid.uuid4().hex}"
-        os.replace(destination, backup)
+def _atomic_exchange(first: Path, second: Path) -> None:
+    """Exchange two visible paths without an intermediate missing path.
+
+    macOS provides ``renamex_np(RENAME_SWAP)`` and Linux exposes
+    ``renameat2(RENAME_EXCHANGE)``. Other POSIX platforms fail before a direct
+    destination directory is changed because ``os.replace`` cannot atomically
+    replace a non-empty directory with a symlink.
+    """
+    library = ctypes.CDLL(None, use_errno=True)
+    first_name = os.fsencode(first)
+    second_name = os.fsencode(second)
+    if sys.platform == "darwin":
+        try:
+            exchange = library.renamex_np
+        except AttributeError as error:
+            raise DownloadError(
+                "This macOS runtime does not support atomic dataset migration"
+            ) from error
+        exchange.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint]
+        exchange.restype = ctypes.c_int
+        result = exchange(first_name, second_name, 0x00000002)
+    elif sys.platform.startswith("linux"):
+        try:
+            exchange = library.renameat2
+        except AttributeError as error:
+            raise DownloadError(
+                "This Linux runtime does not support atomic dataset migration"
+            ) from error
+        exchange.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
+        exchange.restype = ctypes.c_int
+        result = exchange(-100, first_name, -100, second_name, 0x00000002)
+    else:
+        raise DownloadError(
+            "Atomic migration of an existing directory requires macOS or Linux "
+            "rename exchange support"
+        )
+    if result != 0:
+        error_number = ctypes.get_errno()
+        raise DownloadError(
+            f"Could not atomically migrate existing dataset: {os.strerror(error_number)}"
+        )
+
+
+def _new_pointer(destination: Path, version: Path) -> Path:
+    pointer = destination.parent / f".{destination.name}-pointer-{uuid.uuid4().hex}"
+    os.symlink(version, pointer, target_is_directory=True)
+    return pointer
+
+
+def _install_dataset(staged: Path, destination: Path) -> None:
+    """Install a versioned dataset and atomically swap the visible pointer."""
+    versions = destination.parent / f".{destination.name}.versions"
+    versions.mkdir(parents=True, exist_ok=True)
+    version = versions / uuid.uuid4().hex
+    os.replace(staged, version)
+    pointer = _new_pointer(destination, version)
+
     try:
-        os.replace(staged, destination)
-    except OSError:
-        if backup is not None and backup.exists():
-            os.replace(backup, destination)
-        raise
-    if backup is not None:
-        if backup.is_dir():
-            shutil.rmtree(backup)
-        else:
-            backup.unlink()
+        if destination.is_symlink() or not destination.exists():
+            os.replace(pointer, destination)
+            return
+        if not destination.is_dir():
+            raise DownloadError(f"Dataset destination is not a directory: {destination}")
+
+        _atomic_exchange(destination, pointer)
+        legacy = versions / f"legacy-{uuid.uuid4().hex}"
+        os.replace(pointer, legacy)
+    except OSError as error:
+        raise DownloadError(f"Could not install validated dataset: {error}") from error
+    finally:
+        if pointer.is_symlink():
+            pointer.unlink()
 
 
 def download_dataset(destination: Path, url: str, sha256: str) -> Path:
@@ -113,7 +177,7 @@ def download_dataset(destination: Path, url: str, sha256: str) -> Path:
         _safe_extract(archive_path, extraction_path)
         dataset_root = _find_dataset_root(extraction_path)
         validate_oulad(dataset_root)
-        _replace_directory(dataset_root, target)
+        _install_dataset(dataset_root, target)
         return target
     finally:
         if archive_path is not None:

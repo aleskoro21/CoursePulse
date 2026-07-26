@@ -40,7 +40,19 @@ def test_validate_oulad_requires_nonnegative_vle_activity_in_first_14_days(
     frame["date"] = -1
     frame.to_csv(student_vle, index=False)
 
-    with pytest.raises(DataValidationError, match=r"studentVle.csv.*nonnegative"):
+    with pytest.raises(DataValidationError, match=r"studentVle.csv.*0-13"):
+        validate_oulad(demo_data_dir)
+
+
+def test_validate_oulad_rejects_day_14_as_the_only_early_vle_activity(
+    demo_data_dir: Path,
+) -> None:
+    student_vle = demo_data_dir / "studentVle.csv"
+    frame = pd.read_csv(student_vle)
+    frame["date"] = 14
+    frame.to_csv(student_vle, index=False)
+
+    with pytest.raises(DataValidationError, match=r"studentVle.csv.*0-13"):
         validate_oulad(demo_data_dir)
 
 

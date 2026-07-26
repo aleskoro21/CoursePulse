@@ -95,10 +95,10 @@ def _validate_vle_dates(frame: pd.DataFrame) -> None:
     dates = pd.to_numeric(frame["date"], errors="coerce")
     if dates.isna().any():
         raise DataValidationError("studentVle.csv has non-numeric date values")
-    first_14_days = dates[(dates >= 0) & (dates <= 14)]
+    first_14_days = dates[(dates >= 0) & (dates <= 13)]
     if first_14_days.empty:
         raise DataValidationError(
-            "studentVle.csv has no nonnegative dates in the 14-day activity input"
+            "studentVle.csv has no dates in the 0-13 day activity input"
         )
 
 
