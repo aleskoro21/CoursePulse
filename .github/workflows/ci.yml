@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -17,6 +20,8 @@ jobs:
       UV_PYTHON: ${{ matrix.python-version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -27,3 +32,5 @@ jobs:
       - run: uv run mypy src
       - run: uv run pytest --cov=coursepulse --cov-report=term-missing
       - run: uv run python scripts/check_public_repo.py
+      - run: uv build --sdist --out-dir dist/release
+      - run: uv run python scripts/check_release.py dist/release

@@ -1,7 +1,12 @@
+import os
 import subprocess
+import tarfile
 from pathlib import Path
 
+import pytest
+
 from scripts.check_public_repo import main, scan_repository
+from scripts.check_release import check_sdist, sdist_members
 
 
 def test_scanner_finds_prompt_export(tmp_path) -> None:
@@ -71,6 +76,133 @@ def test_scanner_ignores_binary_and_own_fixture(tmp_path) -> None:
     fixture.write_text("chatgpt", encoding="utf-8")
 
     assert scan_repository(tmp_path) == []
+
+
+def _track(repository: Path, *paths: Path) -> None:
+    subprocess.run(["git", "init", "-q", str(repository)], check=True)
+    subprocess.run(
+        [
+            "git",
+            "-C",
+            str(repository),
+            "add",
+            *(str(path.relative_to(repository)) for path in paths),
+        ],
+        check=True,
+    )
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlinks")
+def test_scanner_reads_dangling_symlink_target_without_following(tmp_path) -> None:
+    link = tmp_path / "dangling"
+    link.symlink_to("/Users/reviewer/missing-file")
+    _track(tmp_path, link)
+
+    findings = scan_repository(tmp_path)
+
+    assert [(item.path, item.rule) for item in findings] == [("dangling", "local-path")]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlinks")
+def test_scanner_checks_target_text_for_binary_named_symlink(tmp_path) -> None:
+    link = tmp_path / "image.png"
+    link.symlink_to("/Users/reviewer/missing-image")
+    _track(tmp_path, link)
+
+    findings = scan_repository(tmp_path)
+
+    assert [(item.path, item.rule) for item in findings] == [("image.png", "local-path")]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX symlinks")
+def test_scanner_does_not_read_existing_external_symlink(tmp_path) -> None:
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    external = tmp_path / "outside.txt"
+    external.write_text("ghp_" + "a" * 36, encoding="utf-8")
+    link = repository / "outside"
+    link.symlink_to(external)
+    _track(repository, link)
+
+    assert scan_repository(repository) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX device symlinks")
+def test_scanner_does_not_open_device_like_symlink_target(tmp_path) -> None:
+    link = tmp_path / "device"
+    link.symlink_to("/dev/zero")
+    _track(tmp_path, link)
+
+    assert scan_repository(tmp_path) == []
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "COURSEPULSE_API_KEY=unquoted-secret-value-123",
+        '"client_secret": "json-secret-value-123"',
+        "access_token: yaml-secret-value-123",
+        "Authorization: Bearer abcdefghijklmnopqrstuvwxyz.123456",
+        "-----BEGIN PRIVATE KEY-----",
+        "ghp_" + "a" * 36,
+    ],
+)
+def test_scanner_finds_high_confidence_secret_formats(tmp_path, content) -> None:
+    (tmp_path / "settings.txt").write_text(content, encoding="utf-8")
+
+    findings = scan_repository(tmp_path)
+
+    assert len(findings) == 1
+    assert findings[0].rule == "secret"
+    assert content not in findings[0].excerpt
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "token_count = 3",
+        "token = None",
+        'api_key = os.getenv("API_KEY")',
+        '"client_secret": "<redacted>"',
+        "Authorization: Bearer example-token",
+        "ghp_example",
+        "A token describes one parser item.",
+    ],
+)
+def test_scanner_ignores_secret_placeholders_and_generic_words(tmp_path, content) -> None:
+    (tmp_path / "documentation.txt").write_text(content, encoding="utf-8")
+
+    assert scan_repository(tmp_path) == []
+
+
+def test_built_sdist_contains_release_checks_and_no_internal_files(tmp_path) -> None:
+    repository_root = Path(__file__).resolve().parents[1]
+    subprocess.run(
+        ["uv", "build", "--sdist", "--out-dir", str(tmp_path)],
+        cwd=repository_root,
+        check=True,
+    )
+    archive = next(tmp_path.glob("*.tar.gz"))
+
+    members = sdist_members(archive)
+
+    assert "scripts/check_public_repo.py" in members
+    assert "scripts/check_release.py" in members
+    assert check_sdist(archive) == []
+
+
+def test_release_check_rejects_internal_sdist_member(tmp_path) -> None:
+    archive = tmp_path / "coursepulse-0.1.0.tar.gz"
+    payload = tmp_path / "payload"
+    internal = payload / "coursepulse-0.1.0" / ".superpowers" / "report.md"
+    internal.parent.mkdir(parents=True)
+    internal.write_text("private notes", encoding="utf-8")
+    with tarfile.open(archive, "w:gz") as package:
+        package.add(payload / "coursepulse-0.1.0", arcname="coursepulse-0.1.0")
+
+    problems = check_sdist(archive)
+
+    assert any("internal archive member" in problem for problem in problems)
 
 
 def test_current_repository_has_no_findings() -> None:

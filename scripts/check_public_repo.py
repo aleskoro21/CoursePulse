@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 from collections.abc import Sequence
@@ -41,7 +42,71 @@ RULES: dict[str, tuple[Pattern[str], ...]] = {
         re.compile(r"/Users/[A-Za-z0-9._-]+/"),
         re.compile(r"/home/[A-Za-z0-9._-]+/"),
     ),
-    "secret": (re.compile(r"""(?i)(api[_-]?k[e]y|se[c]ret|to[k]en)\s*=\s*['"][^'"]+"""),),
+    "secret": (
+        re.compile(
+            r"""(?ix)
+            \b(?:[a-z0-9]+[_-])*
+            (?:api[_-]?k[e]y|client[_-]?se[c]ret|access[_-]?to[k]en|
+               auth[_-]?to[k]en|private[_-]?k[e]y|password|se[c]ret|to[k]en)
+            \s*=\s*
+            (?P<quote>["'])
+            (?!<?(?:redacted|placeholder|example|changeme|your[-_ a-z0-9]*)>?(?P=quote))
+            [^'"\r\n]{8,}
+            (?P=quote)
+            """
+        ),
+        re.compile(
+            r"""(?x)
+            ^[ \t]*(?:export[ \t]+)?
+            (?:[A-Z][A-Z0-9]*_)*
+            (?:API_?K[E]Y|CLIENT_?SE[C]RET|ACCESS_?TO[K]EN|AUTH_?TO[K]EN|
+               PRIVATE_?K[E]Y|PASSWORD|SE[C]RET|TO[K]EN)
+            [ \t]*=[ \t]*
+            (?!["'$<{\[])
+            (?!redacted\b|placeholder\b|example\b|changeme\b|your[-_])
+            [-A-Za-z0-9_./+=:@%]{12,}
+            [ \t]*(?:\#.*)?$
+            """
+        ),
+        re.compile(
+            r"""(?ix)
+            ["']?
+            (?:api[_-]?k[e]y|client[_-]?se[c]ret|access[_-]?to[k]en|
+               auth[_-]?to[k]en|private[_-]?k[e]y|password|se[c]ret|to[k]en)
+            ["']?[ \t]*:[ \t]*
+            (?:
+                ["'](?!<?(?:redacted|placeholder|example|changeme|your[-_ a-z0-9]*)>?["'])
+                [^'"\r\n]{8,}["']
+                |
+                (?!redacted\b|placeholder\b|example\b|changeme\b|your[-_])
+                [-A-Za-z0-9_./+=:@%]{12,}
+            )
+            """
+        ),
+        re.compile(
+            r"""(?ix)\bBearer[ \t]+
+            (?!example\b|placeholder\b|redacted\b)
+            [A-Za-z0-9._~+/-]{16,}={0,2}\b
+            """
+        ),
+        re.compile(
+            r"-{5}BEGIN[ \t]+(?:RSA[ \t]+|EC[ \t]+|OPENSSH[ \t]+)?"
+            r"PRIVAT[E][ \t]+KEY-{5}"
+        ),
+        re.compile(
+            r"""(?x)
+            \b(?:
+                gh[pousr]_[A-Za-z0-9]{20,}
+                |github_pa[t]_[A-Za-z0-9_]{20,}
+                |AKI[A][0-9A-Z]{16}
+                |AIz[a][A-Za-z0-9_-]{35}
+                |xox[baprs]-[A-Za-z0-9-]{10,}
+                |sk_liv[e]_[A-Za-z0-9]{16,}
+                |glpa[t]-[A-Za-z0-9_-]{20,}
+            )\b
+            """
+        ),
+    ),
     "working-document": (re.compile(r"^docs/superpowers/"),),
 }
 
@@ -80,11 +145,13 @@ def _candidate_paths(root: Path) -> list[tuple[str, Path]]:
     return [
         (path.relative_to(root).as_posix(), path)
         for path in sorted(root.rglob("*"))
-        if path.is_file() and ".git" not in path.relative_to(root).parts
+        if (path.is_symlink() or path.is_file()) and ".git" not in path.relative_to(root).parts
     ]
 
 
 def _is_ignored(relative: str, path: Path) -> bool:
+    if path.is_symlink():
+        return False
     return (
         relative in _IGNORED_PATHS
         or path.suffix.lower() in _BINARY_SUFFIXES
@@ -93,6 +160,11 @@ def _is_ignored(relative: str, path: Path) -> bool:
 
 
 def _read_text(path: Path) -> str | None:
+    if path.is_symlink():
+        try:
+            return os.readlink(path)
+        except OSError:
+            return None
     try:
         content = path.read_bytes()
     except OSError:
