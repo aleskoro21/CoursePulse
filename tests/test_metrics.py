@@ -84,6 +84,38 @@ def test_retention_horizon_uses_exact_first_activity_date(demo_data_dir, tmp_pat
     assert result["week"].tolist() == [0]
 
 
+def test_retention_horizon_requires_opportunity_for_every_cohort_member(
+    demo_data_dir, tmp_path
+) -> None:
+    courses_path = demo_data_dir / "courses.csv"
+    courses = pd.read_csv(courses_path)
+    courses.loc[courses["code_module"] == "AAA", "module_presentation_length"] = 10
+    courses.to_csv(courses_path, index=False)
+
+    activity_path = demo_data_dir / "studentVle.csv"
+    activity = pd.read_csv(activity_path)
+    aaa_early = (activity["code_module"] == "AAA") & (activity["date"] == 7)
+    activity.loc[aaa_early, "date"] = 6
+    activity.loc[
+        (activity["code_module"] == "AAA")
+        & (activity["id_student"] == 10000)
+        & (activity["date"] == 6),
+        "date",
+    ] = 0
+    activity.to_csv(activity_path, index=False)
+
+    database = tmp_path / "coursepulse.duckdb"
+    build_warehouse(demo_data_dir, database)
+    with duckdb.connect(str(database), read_only=True) as connection:
+        from coursepulse.metrics.funnel import CourseFilter
+        from coursepulse.metrics.retention import get_retention
+
+        result = get_retention(connection, CourseFilter(module="AAA"))
+
+    assert result["week"].tolist() == [0]
+    assert result["retention"].tolist() == [1.0]
+
+
 def test_retention_insight_preserves_full_cohort_identity() -> None:
     from coursepulse.app import _retention_insight
 

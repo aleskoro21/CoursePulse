@@ -55,3 +55,12 @@
   действием в день 6 допускает только week 0.
 - `pytest -q`: 81 тест прошёл. Ruff, mypy, public scanner и clean sdist release
   check: passed.
+
+## Review round 4
+
+- Общий retention horizon когорты равен минимальному exact horizon её
+  участников. При длине курса 10 дней и первых действиях в дни 0 и 6 одна
+  когорта содержит только week 0, поэтому искусственные 50% на week 1 не
+  публикуются.
+- `pytest -q`: 82 теста прошли. Ruff, mypy, public scanner и clean sdist release
+  check: passed.

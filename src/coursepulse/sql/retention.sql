@@ -15,7 +15,7 @@ observation_horizons AS (
         activity.code_presentation,
         FLOOR(activity.first_activity_date / 7)::INTEGER AS cohort_start,
         GREATEST(
-            MAX(
+            MIN(
                 FLOOR(
                     (
                         student.module_presentation_length
