@@ -69,6 +69,17 @@ def test_scanner_finds_working_document_by_path(tmp_path) -> None:
     assert findings[0].rule == "working-document"
 
 
+def test_scanner_finds_sdd_working_document_by_path(tmp_path) -> None:
+    document = tmp_path / ".superpowers" / "sdd" / "report.md"
+    document.parent.mkdir(parents=True)
+    document.write_text("ordinary text", encoding="utf-8")
+
+    findings = scan_repository(tmp_path)
+
+    assert len(findings) == 1
+    assert findings[0].rule == "working-document"
+
+
 def test_scanner_ignores_binary_and_own_fixture(tmp_path) -> None:
     (tmp_path / "image.png").write_bytes(b"\x89PNG\r\n\x1a\nsystem prompt")
     fixture = tmp_path / "tests" / "test_public_repo.py"

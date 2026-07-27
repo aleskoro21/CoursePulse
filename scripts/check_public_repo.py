@@ -107,7 +107,10 @@ RULES: dict[str, tuple[Pattern[str], ...]] = {
             """
         ),
     ),
-    "working-document": (re.compile(r"^docs/superpowers/"),),
+    "working-document": (
+        re.compile(r"^docs/superpowers/"),
+        re.compile(r"^\.superpowers/"),
+    ),
 }
 
 
