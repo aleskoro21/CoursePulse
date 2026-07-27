@@ -4,6 +4,7 @@ from typing import Any
 
 import duckdb
 import joblib
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
@@ -85,6 +86,9 @@ def demo_artifact_dir(demo_database: Path, tmp_path: Path) -> Path:
 
     with duckdb.connect(str(demo_database), read_only=True) as connection:
         frame = load_model_frame(connection)
+    frame = frame.loc[frame["code_module"] == "AAA"].copy()
+    latest = frame.assign(code_presentation="2014J")
+    frame = pd.concat([frame, latest], ignore_index=True)
     model, report = fit_churn_model(frame)
     artifact_dir = tmp_path / "artifacts"
     save_model_artifacts(model, report, artifact_dir)
@@ -99,6 +103,19 @@ def test_demo_app_renders_without_exception(
     assert not app.exception
     assert app.title[0].value == "CoursePulse"
     assert any("Воронка" in item.value for item in app.radio)
+
+
+def test_clean_start_bootstraps_committed_demo_without_artifacts(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    database = tmp_path / "clean" / "coursepulse.duckdb"
+    artifact_dir = tmp_path / "clean-artifacts"
+    app = _open_app(monkeypatch, database, artifact_dir)
+
+    assert not app.exception
+    assert database.is_file()
+    app.radio[0].set_value("Риск ухода").run(timeout=20)
+    assert "недоступ" in _visible_text(app).lower()
 
 
 def test_all_analytical_pages_render(

@@ -11,7 +11,6 @@ FEATURE_COLUMNS = [
     "active_days_14d",
     "content_types_14d",
     "submitted_first_assessment_14d",
-    "early_average_score",
     "num_of_prev_attempts",
     "studied_credits",
     "age_band",
@@ -43,7 +42,7 @@ class TemporalSplit:
 
 def load_model_frame(connection: FrameQueryConnection) -> pd.DataFrame:
     """Load the approved early-course features and churn target from DuckDB."""
-    selected_columns = ["code_presentation", *FEATURE_COLUMNS, "churned"]
+    selected_columns = ["code_module", "code_presentation", *FEATURE_COLUMNS, "churned"]
     query = f"SELECT {', '.join(selected_columns)} FROM student_course WHERE churned IS NOT NULL"
     result = connection.execute(query)
     fetchdf = getattr(result, "fetchdf", None)
@@ -63,9 +62,15 @@ def _presentation_sort_key(presentation: str) -> tuple[int, str]:
 
 
 def split_by_presentation(frame: pd.DataFrame) -> TemporalSplit:
-    """Hold out the latest year/suffix presentation as the test set."""
-    if "code_presentation" not in frame.columns:
-        raise ValueError("Model frame must contain code_presentation")
+    """Hold out the latest presentation within one course."""
+    required = {"code_module", "code_presentation"}
+    if not required.issubset(frame.columns):
+        raise ValueError("Model frame must contain code_module and code_presentation")
+    modules = frame["code_module"].dropna().astype(str).unique()
+    if len(modules) != 1:
+        raise InsufficientPresentationsError(
+            "Training must be scoped to exactly one course for a within-course split"
+        )
 
     presentations = tuple(
         sorted(

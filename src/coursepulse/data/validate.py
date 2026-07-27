@@ -100,6 +100,16 @@ def _validate_vle_dates(frame: pd.DataFrame) -> None:
         raise DataValidationError("studentVle.csv has no dates in the 0-13 day activity input")
 
 
+def _validate_final_results(frame: pd.DataFrame) -> None:
+    allowed = {"Pass", "Fail", "Withdrawn", "Distinction"}
+    values = frame["final_result"].dropna().astype(str).str.strip()
+    unknown = sorted(set(values[values.ne("")]).difference(allowed))
+    if unknown:
+        raise DataValidationError(
+            f"studentInfo.csv has unknown final_result values: {', '.join(unknown)}"
+        )
+
+
 def validate_oulad(data_dir: Path) -> ValidationReport:
     """Check that *data_dir* has the required OULAD CSV contract."""
     source = Path(data_dir)
@@ -118,5 +128,6 @@ def validate_oulad(data_dir: Path) -> ValidationReport:
         frames[filename] = frame
 
     _validate_student_identity(frames["studentInfo.csv"])
+    _validate_final_results(frames["studentInfo.csv"])
     _validate_vle_dates(frames["studentVle.csv"])
     return ValidationReport(files=len(REQUIRED_COLUMNS), rows=rows)

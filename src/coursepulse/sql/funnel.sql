@@ -19,7 +19,7 @@ steps AS (
     SELECT 3 AS position, 'first_assessment' AS step, COUNT(*) AS students
     FROM filtered_students
     WHERE clicks_total > 0
-        AND submitted_first_assessment_14d
+        AND submitted_first_assessment
 
     UNION ALL
 

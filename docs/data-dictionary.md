@@ -38,7 +38,7 @@
 | `clicks_total` | `HUGEINT` | сумма `studentVle.sum_click` за всё наблюдение | нет, будущее |
 | `weeks_active` | `BIGINT` | число разных недель с VLE начиная с дня 0 | нет, будущее |
 | `submitted_first_assessment_14d` | `BOOLEAN` | первое по расписанию задание отправлено в дни 0-13 | признак |
-| `early_average_score` | `DOUBLE` | средняя оценка заданий, отправленных в дни 0-13 | признак |
+| `submitted_first_assessment` | `BOOLEAN` | первое по расписанию задание когда-либо отправлено | нет, воронка |
 | `activated` | `BOOLEAN` | `clicks_14d > 0` и ранняя отправка первого задания | нет, производное |
 | `regular_learner` | `BOOLEAN` | `weeks_active >= 3` | нет, будущее |
 | `completed` | `BOOLEAN` | `final_result` равен `Pass` или `Distinction` | нет, будущее |

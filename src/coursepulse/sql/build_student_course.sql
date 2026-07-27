@@ -48,22 +48,11 @@ first_submissions AS (
         fa.code_module,
         fa.code_presentation,
         sa.id_student,
+        BOOL_OR(TRUE) AS submitted_first_assessment,
         BOOL_OR(sa.date_submitted BETWEEN 0 AND 13) AS submitted_first_assessment_14d
     FROM first_assessments AS fa
     JOIN raw_student_assessment AS sa ON sa.id_assessment = fa.id_assessment
     GROUP BY fa.code_module, fa.code_presentation, sa.id_student
-),
-early_scores AS (
-    SELECT
-        assessment.code_module,
-        assessment.code_presentation,
-        submission.id_student,
-        AVG(CASE WHEN submission.date_submitted BETWEEN 0 AND 13 THEN submission.score END)
-            AS early_average_score
-    FROM raw_assessments AS assessment
-    JOIN raw_student_assessment AS submission
-        ON submission.id_assessment = assessment.id_assessment
-    GROUP BY assessment.code_module, assessment.code_presentation, submission.id_student
 )
 SELECT
     student.code_module,
@@ -89,7 +78,8 @@ SELECT
     COALESCE(activity.weeks_active, 0) AS weeks_active,
     COALESCE(first_submission.submitted_first_assessment_14d, FALSE)
         AS submitted_first_assessment_14d,
-    early_score.early_average_score,
+    COALESCE(first_submission.submitted_first_assessment, FALSE)
+        AS submitted_first_assessment,
     (
         COALESCE(activity.clicks_14d, 0) > 0
         AND COALESCE(first_submission.submitted_first_assessment_14d, FALSE)
@@ -120,7 +110,4 @@ LEFT JOIN first_submissions AS first_submission
     ON student.code_module = first_submission.code_module
     AND student.code_presentation = first_submission.code_presentation
     AND student.id_student = first_submission.id_student
-LEFT JOIN early_scores AS early_score
-    ON student.code_module = early_score.code_module
-    AND student.code_presentation = early_score.code_presentation
-    AND student.id_student = early_score.id_student;
+;

@@ -20,6 +20,7 @@ from coursepulse.metrics import CourseFilter, get_funnel, get_retention, get_seg
 from coursepulse.metrics.segments import SegmentDimension
 from coursepulse.modeling.features import FEATURE_COLUMNS
 from coursepulse.modeling.train import Coefficient, ModelReport, resolve_model_artifacts
+from coursepulse.warehouse.build import build_warehouse
 
 PAGES = ["Обзор", "Воронка", "Удержание", "Сегменты", "Риск ухода"]
 BUILD_COMMAND = (
@@ -41,6 +42,7 @@ STUDENT_COURSE_REQUIRED_COLUMNS = {
     "code_presentation",
     "clicks_total",
     "submitted_first_assessment_14d",
+    "submitted_first_assessment",
     "activated",
     "regular_learner",
     "completed",
@@ -85,7 +87,6 @@ FEATURE_LABELS = {
     "active_days_14d": "Активные дни",
     "content_types_14d": "Типы материалов",
     "submitted_first_assessment_14d": "Первое задание",
-    "early_average_score": "Ранняя оценка",
     "num_of_prev_attempts": "Предыдущие попытки",
     "studied_credits": "Учебные кредиты",
     "age_band": "Возраст",
@@ -284,7 +285,8 @@ def _require_database() -> duckdb.DuckDBPyConnection:
     path = _database_path()
     try:
         if not path.is_file():
-            raise FileNotFoundError(path)
+            demo = Path(__file__).parents[2] / "data" / "demo"
+            build_warehouse(demo, path)
         connection = open_database(path)
         _validate_warehouse_contract(connection)
         return connection
@@ -500,15 +502,22 @@ def _render_retention(connection: duckdb.DuckDBPyConnection, filters: CourseFilt
         _render_insight(_retention_insight(retention))
         return
 
-    cohort_values = sorted(int(value) for value in retention["cohort_start"].unique())
+    retention["cohort_label"] = (
+        retention["code_module"].astype(str)
+        + " "
+        + retention["code_presentation"].astype(str)
+        + ", неделя "
+        + retention["cohort_start"].astype(int).astype(str)
+    )
+    cohort_values = retention["cohort_label"].drop_duplicates().tolist()
     visible_cohorts = cohort_values[-12:]
-    visible = retention.loc[retention["cohort_start"].isin(visible_cohorts)].copy()
-    pivot = visible.pivot(index="cohort_start", columns="week", values="retention")
+    visible = retention.loc[retention["cohort_label"].isin(visible_cohorts)].copy()
+    pivot = visible.pivot(index="cohort_label", columns="week", values="retention")
     pivot = pivot.sort_index()
     annotations = [
         {
             "x": int(week),
-            "y": f"Неделя {int(cohort)}",
+            "y": str(cohort),
             "text": _format_percent(float(value)),
             "showarrow": False,
             "font": {"color": TEXT, "size": 12},
@@ -522,7 +531,7 @@ def _render_retention(connection: duckdb.DuckDBPyConnection, filters: CourseFilt
         go.Heatmap(
             z=pivot.to_numpy(),
             x=[int(value) for value in pivot.columns],
-            y=[f"Неделя {int(value)}" for value in pivot.index],
+            y=[str(value) for value in pivot.index],
             colorscale=RETENTION_SCALE,
             zmin=0,
             zmax=1,
@@ -550,9 +559,9 @@ def _render_retention(connection: duckdb.DuckDBPyConnection, filters: CourseFilt
     )
 
     st.subheader("Кривые крупных когорт")
-    cohort_sizes = visible.groupby("cohort_start")["cohort_size"].max().sort_values(ascending=False)
-    curve_cohorts = [int(value) for value in cohort_sizes.head(6).index]
-    curve_frame = visible.loc[visible["cohort_start"].isin(curve_cohorts)]
+    cohort_sizes = visible.groupby("cohort_label")["cohort_size"].max().sort_values(ascending=False)
+    curve_cohorts = [str(value) for value in cohort_sizes.head(6).index]
+    curve_frame = visible.loc[visible["cohort_label"].isin(curve_cohorts)]
     curve = go.Figure()
     line_styles = [
         (PRIMARY, "solid", "circle"),
@@ -563,18 +572,17 @@ def _render_retention(connection: duckdb.DuckDBPyConnection, filters: CourseFilt
         (DANGER, "longdashdot", "x"),
     ]
     for (color, dash, symbol), cohort in zip(line_styles, curve_cohorts, strict=False):
-        group = curve_frame.loc[curve_frame["cohort_start"] == cohort].sort_values("week")
+        group = curve_frame.loc[curve_frame["cohort_label"] == cohort].sort_values("week")
         curve.add_trace(
             go.Scatter(
                 x=group["week"],
                 y=group["retention"],
                 mode="lines+markers",
-                name=f"Когорта, неделя {cohort}",
+                name=cohort,
                 line={"color": color, "width": 2, "dash": dash},
                 marker={"size": 7, "symbol": symbol, "color": color},
                 hovertemplate=(
-                    f"Когорта, неделя {cohort}<br>"
-                    "Неделя курса %{x}<br>Удержание %{y:.1%}<extra></extra>"
+                    f"{cohort}<br>Неделя курса %{{x}}<br>Удержание %{{y:.1%}}<extra></extra>"
                 ),
             )
         )
@@ -605,10 +613,20 @@ def _render_retention(connection: duckdb.DuckDBPyConnection, filters: CourseFilt
 
     with st.expander("Таблица удержания"):
         retention_table = visible[
-            ["cohort_start", "week", "cohort_size", "retained_students", "retention"]
+            [
+                "code_module",
+                "code_presentation",
+                "cohort_start",
+                "week",
+                "cohort_size",
+                "retained_students",
+                "retention",
+            ]
         ].rename(
             columns={
                 "cohort_start": "Неделя первого действия",
+                "code_module": "Курс",
+                "code_presentation": "Набор",
                 "week": "Неделя курса",
                 "cohort_size": "Размер когорты",
                 "retained_students": "Активные студенты",
@@ -966,8 +984,16 @@ def _render_churn(connection: duckdb.DuckDBPyConnection, filters: CourseFilter) 
     try:
         report, holdout = _prepare_model_page(connection, filters)
     except ModelArtifactsError:
-        st.error(f"Модель недоступна. Выполните: `{TRAIN_COMMAND}`")
-        _render_insight(_empty_insight("Опубликованная модель и отчёт пока недоступны."))
+        st.error(
+            "Модель недоступна. Для одного курса нужны минимум два потока, "
+            "а train и test должны содержать оба класса исхода. "
+            f"После проверки данных выполните: `{TRAIN_COMMAND} --module КОД_КУРСА`"
+        )
+        _render_insight(
+            _empty_insight(
+                "Прогноз не публикуется без проверяемого within-course временного теста."
+            )
+        )
         return
 
     metric_columns = st.columns(3)

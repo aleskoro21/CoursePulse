@@ -56,6 +56,16 @@ def test_validate_oulad_rejects_day_14_as_the_only_early_vle_activity(
         validate_oulad(demo_data_dir)
 
 
+def test_validate_oulad_rejects_unknown_nonempty_final_result(demo_data_dir: Path) -> None:
+    student_info = demo_data_dir / "studentInfo.csv"
+    frame = pd.read_csv(student_info)
+    frame.loc[0, "final_result"] = "Completed"
+    frame.to_csv(student_info, index=False)
+
+    with pytest.raises(DataValidationError, match=r"unknown final_result.*Completed"):
+        validate_oulad(demo_data_dir)
+
+
 def test_checked_in_demo_data_matches_test_fixture(demo_data_dir: Path) -> None:
     checked_in_demo = Path(__file__).parents[1] / "data" / "demo"
 

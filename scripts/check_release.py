@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import os
 import shutil
+import subprocess
+import sys
 import tarfile
 from collections.abc import Sequence
 from pathlib import Path, PurePosixPath
@@ -21,6 +24,7 @@ _REQUIRED_MEMBERS = {
     "scripts/check_public_repo.py",
     "scripts/check_release.py",
     "src/coursepulse/__init__.py",
+    "data/demo/studentInfo.csv",
 }
 _FORBIDDEN_PARTS = {".git", ".superpowers", ".worktrees", "__pycache__"}
 _FORBIDDEN_FILES = {".coverage", ".env", ".streamlit/secrets.toml"}
@@ -127,6 +131,29 @@ def check_sdist(archive: Path) -> list[str]:
             f"public repository finding: {finding.path}:{finding.line}:{finding.rule}"
             for finding in findings
         )
+        environment = os.environ.copy()
+        environment["PYTHONPATH"] = str(extracted_root / "src")
+        bootstrap = subprocess.run(
+            [
+                sys.executable,
+                "-c",
+                (
+                    "from pathlib import Path;"
+                    "from coursepulse.warehouse.build import build_warehouse;"
+                    "p=Path('artifacts/coursepulse.duckdb');"
+                    "r=build_warehouse(Path('data/demo'),p);"
+                    "assert p.is_file() and r.student_courses > 0"
+                ),
+            ],
+            cwd=extracted_root,
+            env=environment,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if bootstrap.returncode:
+            detail = (bootstrap.stderr or bootstrap.stdout).strip().splitlines()
+            problems.append("clean sdist bootstrap failed" + (f": {detail[-1]}" if detail else ""))
     return problems
 
 

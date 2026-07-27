@@ -13,12 +13,12 @@ def model_frame() -> pd.DataFrame:
         for student in range(12):
             rows.append(
                 {
+                    "code_module": "AAA",
                     "code_presentation": presentation,
                     "clicks_14d": student + 1,
                     "active_days_14d": student % 5,
                     "content_types_14d": 1 + (student % 3),
                     "submitted_first_assessment_14d": student % 2 == 0,
-                    "early_average_score": 45.0 + student,
                     "num_of_prev_attempts": student % 3,
                     "studied_credits": 60,
                     "age_band": "0-35" if student < 8 else "35-55",
@@ -41,6 +41,8 @@ def test_feature_contract_excludes_future_columns() -> None:
         "weeks_active",
         "completed",
         "churned",
+        "early_average_score",
+        "score",
     }
     assert forbidden.isdisjoint(FEATURE_COLUMNS)
 
@@ -98,16 +100,24 @@ def test_model_rejects_single_class_training_data(model_frame: pd.DataFrame) -> 
         train_churn_model(frame)
 
 
-def test_model_reports_single_class_test_data(model_frame: pd.DataFrame) -> None:
+def test_model_rejects_single_class_test_data(model_frame: pd.DataFrame) -> None:
     from coursepulse.modeling.train import train_churn_model
 
     frame = model_frame.copy()
     frame.loc[frame["code_presentation"] == "2014J", "churned"] = False
 
-    report = train_churn_model(frame)
+    with pytest.raises(ValueError, match="Test presentation must contain both churn classes"):
+        train_churn_model(frame)
 
-    assert report.roc_auc == 0.5
-    assert report.confusion_matrix[1] == (0, 0)
+
+def test_split_rejects_cross_course_temporal_substitution(model_frame: pd.DataFrame) -> None:
+    from coursepulse.modeling.features import InsufficientPresentationsError, split_by_presentation
+
+    frame = model_frame.copy()
+    frame.loc[frame["code_presentation"] == "2014J", "code_module"] = "BBB"
+
+    with pytest.raises(InsufficientPresentationsError, match="exactly one course"):
+        split_by_presentation(frame)
 
 
 def test_model_handles_unseen_test_categories(model_frame: pd.DataFrame) -> None:

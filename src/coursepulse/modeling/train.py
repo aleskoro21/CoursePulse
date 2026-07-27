@@ -32,7 +32,6 @@ NUMERIC_FEATURES = [
     "clicks_14d",
     "active_days_14d",
     "content_types_14d",
-    "early_average_score",
     "num_of_prev_attempts",
     "studied_credits",
 ]
@@ -108,7 +107,7 @@ def _build_pipeline() -> Pipeline:
 
 
 def _validate_frame(frame: pd.DataFrame) -> None:
-    required = {"code_presentation", TARGET_COLUMN, *FEATURE_COLUMNS}
+    required = {"code_module", "code_presentation", TARGET_COLUMN, *FEATURE_COLUMNS}
     missing = sorted(required.difference(frame.columns))
     if missing:
         raise ValueError(f"Model frame is missing required columns: {', '.join(missing)}")
@@ -139,7 +138,9 @@ def _report_for(model: Pipeline, split: TemporalSplit) -> ModelReport:
     baseline.fit(split.train[FEATURE_COLUMNS], train_target)
     baseline_predictions = baseline.predict(test_features)
     matrix = confusion_matrix(test_target, predictions, labels=[False, True])
-    roc_auc = 0.5 if test_target.nunique() < 2 else float(roc_auc_score(test_target, probabilities))
+    if test_target.nunique() < 2:
+        raise ValueError("Test presentation must contain both churn classes")
+    roc_auc = float(roc_auc_score(test_target, probabilities))
 
     matrix_rows = tuple(tuple(int(value) for value in row) for row in matrix)
     typed_matrix = cast(tuple[tuple[int, int], tuple[int, int]], matrix_rows)

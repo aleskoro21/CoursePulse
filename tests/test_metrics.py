@@ -43,6 +43,19 @@ def test_retention_uses_week_zero_cohort_size(metric_connection) -> None:
     assert cohort.loc[cohort["week"] == 0, "retention"].iloc[0] == 1.0
 
 
+def test_retention_includes_zero_weeks_and_keeps_course_cohorts_separate(
+    metric_connection,
+) -> None:
+    from coursepulse.metrics.funnel import CourseFilter
+    from coursepulse.metrics.retention import get_retention
+
+    result = get_retention(metric_connection, CourseFilter())
+
+    assert set(result["week"]) == {0, 1, 2}
+    assert result.loc[result["week"] == 1, "retained_students"].eq(0).all()
+    assert result.groupby(["code_module", "code_presentation", "cohort_start"]).ngroups == 2
+
+
 def test_small_segment_is_suppressed(metric_connection) -> None:
     from coursepulse.metrics.funnel import CourseFilter
     from coursepulse.metrics.segments import get_segments

@@ -8,7 +8,7 @@ import typer
 from coursepulse.config import Settings
 from coursepulse.data.download import OULAD_SHA256, OULAD_URL, download_dataset
 from coursepulse.data.validate import validate_oulad
-from coursepulse.modeling.features import load_model_frame
+from coursepulse.modeling.features import InsufficientPresentationsError, load_model_frame
 from coursepulse.modeling.train import fit_churn_model, save_model_artifacts
 from coursepulse.warehouse.build import build_warehouse
 
@@ -83,13 +83,21 @@ def train_model_command(
     database: Annotated[
         Path | None, typer.Option("--database", help="DuckDB warehouse database file.")
     ] = None,
+    module: Annotated[
+        str | None, typer.Option("--module", help="Course module to train and evaluate.")
+    ] = None,
 ) -> None:
-    """Train the churn model using the latest presentation as the holdout set."""
+    """Train one course model using its latest presentation as holdout."""
     settings = Settings.from_env()
     database_path = database or settings.artifact_dir / "coursepulse.duckdb"
     with duckdb.connect(str(database_path), read_only=True) as connection:
         frame = load_model_frame(connection)
-    model, report = fit_churn_model(frame)
+    if module is not None:
+        frame = frame.loc[frame["code_module"] == module].copy()
+    try:
+        model, report = fit_churn_model(frame)
+    except (InsufficientPresentationsError, ValueError) as error:
+        raise typer.BadParameter(f"Model unavailable: {error}") from error
     model_path, report_path = save_model_artifacts(model, report, settings.artifact_dir)
     typer.echo(f"Model: {model_path}")
     typer.echo(f"Report: {report_path}")
