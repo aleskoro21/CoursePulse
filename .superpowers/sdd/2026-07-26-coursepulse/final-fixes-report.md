@@ -47,3 +47,11 @@
 - Ruff check/format, mypy, public scanner и clean sdist release check: passed.
 - Публичный скриншот остаётся актуальным: он показывает страницу «Обзор»,
   видимый контент которой в Round 2 не менялся.
+
+## Review round 3
+
+- Retention horizon считается от точного `first_activity_date`, а не от
+  округлённой недели когорты. Граничный тест с длиной курса 10 дней и первым
+  действием в день 6 допускает только week 0.
+- `pytest -q`: 81 тест прошёл. Ruff, mypy, public scanner и clean sdist release
+  check: passed.

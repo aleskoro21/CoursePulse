@@ -15,8 +15,15 @@ observation_horizons AS (
         activity.code_presentation,
         FLOOR(activity.first_activity_date / 7)::INTEGER AS cohort_start,
         GREATEST(
-            FLOOR((MAX(student.module_presentation_length) - 1) / 7)::INTEGER
-                - FLOOR(activity.first_activity_date / 7)::INTEGER,
+            MAX(
+                FLOOR(
+                    (
+                        student.module_presentation_length
+                        - 1
+                        - activity.first_activity_date
+                    ) / 7
+                )::INTEGER
+            ),
             0
         ) AS observation_week
     FROM weekly_activity AS activity
