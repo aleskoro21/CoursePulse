@@ -471,9 +471,8 @@ def _render_funnel(connection: duckdb.DuckDBPyConnection, filters: CourseFilter)
 def _retention_insight(frame: pd.DataFrame) -> Insight:
     if frame.empty:
         return _empty_insight("Для выбранных фильтров нет когорт удержания.")
-    latest = (
-        frame.sort_values(["cohort_start", "week"]).groupby("cohort_start", as_index=False).tail(1)
-    )
+    identity = ["code_module", "code_presentation", "cohort_start"]
+    latest = frame.sort_values([*identity, "week"]).groupby(identity, as_index=False).tail(1)
     audience_size = int(latest["cohort_size"].sum())
     retained = int(latest["retained_students"].sum())
     rate = retained / audience_size if audience_size else 0.0
@@ -735,7 +734,7 @@ def _feature_label(feature: str) -> str:
 def _model_scoring_frame(
     connection: duckdb.DuckDBPyConnection, filters: CourseFilter
 ) -> pd.DataFrame:
-    selected_columns = ["code_presentation", *FEATURE_COLUMNS, "churned"]
+    selected_columns = ["code_module", "code_presentation", *FEATURE_COLUMNS, "churned"]
     query = f"""
         SELECT {", ".join(selected_columns)}
         FROM student_course
@@ -773,7 +772,7 @@ def _validate_model_report(report: ModelReport) -> None:
         raise ValueError("Model report contains an invalid probability")
     if report.train_rows <= 0 or report.test_rows <= 0:
         raise ValueError("Model report row counts must be positive")
-    if not report.train_presentations or not report.test_presentation:
+    if not report.code_module or not report.train_presentations or not report.test_presentation:
         raise ValueError("Model report must describe its temporal split")
     matrix = report.confusion_matrix
     if len(matrix) != 2 or any(len(row) != 2 for row in matrix):
@@ -797,25 +796,38 @@ def _validate_model_report(report: ModelReport) -> None:
             raise ValueError("Model report coefficient is outside the feature contract")
 
 
-def _validate_model_contract(model: Any) -> None:
+def _validate_model_contract(model: Any, code_module: str) -> None:
     feature_names = getattr(model, "feature_names_in_", None)
     if feature_names is None or [str(value) for value in feature_names] != FEATURE_COLUMNS:
         raise ValueError("Published model uses a different feature contract")
     if not callable(getattr(model, "predict_proba", None)):
         raise TypeError("Published model does not provide predict_proba")
+    if getattr(model, "coursepulse_code_module_", None) != code_module:
+        raise ValueError("Published model course does not match its report")
 
 
 def _prepare_model_page(
     connection: duckdb.DuckDBPyConnection, filters: CourseFilter
 ) -> tuple[ModelReport, pd.DataFrame]:
     try:
+        if filters.module is None:
+            raise ModelArtifactsError("Select one course before scoring")
         model_path, report_path = resolve_model_artifacts(_artifact_dir())
         report = load_model_report(report_path)
         model = load_model(model_path)
         _validate_model_report(report)
-        _validate_model_contract(model)
+        _validate_model_contract(model, report.code_module)
+        if filters.module != report.code_module:
+            raise ModelArtifactsError(
+                f"Published model is trained for {report.code_module}, not {filters.module}"
+            )
         frame = _model_scoring_frame(connection, filters)
-        missing = {"code_presentation", "churned", *FEATURE_COLUMNS}.difference(frame.columns)
+        missing = {
+            "code_module",
+            "code_presentation",
+            "churned",
+            *FEATURE_COLUMNS,
+        }.difference(frame.columns)
         if missing:
             raise ValueError(
                 f"Model scoring frame is missing columns: {', '.join(sorted(missing))}"
@@ -835,6 +847,8 @@ def _prepare_model_page(
         if holdout["outcome"].isna().any():
             raise ValueError("Model scoring frame contains invalid churn outcomes")
         return report, holdout
+    except ModelArtifactsError:
+        raise
     except Exception as error:
         raise ModelArtifactsError("Published model pair is invalid") from error
 
@@ -975,20 +989,29 @@ def _render_score_distribution(
 
 def _render_churn(connection: duckdb.DuckDBPyConnection, filters: CourseFilter) -> None:
     st.header("Риск ухода")
-    st.subheader("Глобальная временная оценка модели")
+    st.subheader("Временная оценка модели одного курса")
     st.caption(
         "ROC-AUC, Precision, Recall, матрица ошибок, Accuracy, базовая модель "
-        "и коэффициенты зафиксированы при обучении. Они не зависят от фильтров "
-        "в боковой панели."
+        "и коэффициенты относятся только к курсу из model report."
     )
     try:
         report, holdout = _prepare_model_page(connection, filters)
-    except ModelArtifactsError:
-        st.error(
-            "Модель недоступна. Для одного курса нужны минимум два потока, "
-            "а train и test должны содержать оба класса исхода. "
-            f"После проверки данных выполните: `{TRAIN_COMMAND} --module КОД_КУРСА`"
-        )
+    except ModelArtifactsError as error:
+        if filters.module is None:
+            message = "Выберите курс AAA или другой курс, для которого опубликована модель."
+        elif "trained for" in str(error):
+            trained_course = str(error).split("trained for ", 1)[1].split(",", 1)[0]
+            message = (
+                f"Модель обучена для курса {trained_course}, выбран курс {filters.module}. "
+                "Прогноз для другого курса не рассчитывается."
+            )
+        else:
+            message = (
+                "Модель недоступна. Для одного курса нужны минимум два потока, "
+                "а train и test должны содержать оба класса исхода. "
+                f"После проверки данных выполните: `{TRAIN_COMMAND} --module КОД_КУРСА`"
+            )
+        st.error(message)
         _render_insight(
             _empty_insight(
                 "Прогноз не публикуется без проверяемого within-course временного теста."

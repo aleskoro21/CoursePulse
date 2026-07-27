@@ -1,4 +1,5 @@
 import duckdb
+import pandas as pd
 import pytest
 
 from coursepulse.warehouse.build import build_warehouse
@@ -51,9 +52,33 @@ def test_retention_includes_zero_weeks_and_keeps_course_cohorts_separate(
 
     result = get_retention(metric_connection, CourseFilter())
 
-    assert set(result["week"]) == {0, 1, 2}
+    assert result.groupby(["code_module", "code_presentation"])["week"].max().to_dict() == {
+        ("AAA", "2013J"): 37,
+        ("BBB", "2014J"): 36,
+    }
     assert result.loc[result["week"] == 1, "retained_students"].eq(0).all()
+    assert result.loc[result["week"] > 2, "retained_students"].eq(0).all()
     assert result.groupby(["code_module", "code_presentation", "cohort_start"]).ngroups == 2
+
+
+def test_retention_insight_preserves_full_cohort_identity() -> None:
+    from coursepulse.app import _retention_insight
+
+    frame = pd.DataFrame(
+        {
+            "code_module": ["AAA", "AAA", "BBB", "BBB"],
+            "code_presentation": ["2013J", "2013J", "2014J", "2014J"],
+            "cohort_start": [1, 1, 1, 1],
+            "week": [0, 3, 0, 2],
+            "cohort_size": [10, 10, 20, 20],
+            "retained_students": [10, 2, 20, 5],
+        }
+    )
+
+    insight = _retention_insight(frame)
+
+    assert insight.audience_size == 30
+    assert "7 из 30" in insight.observation
 
 
 def test_small_segment_is_suppressed(metric_connection) -> None:

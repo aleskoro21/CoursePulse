@@ -8,4 +8,6 @@ from coursepulse.metrics.funnel import CourseFilter, _filter_parameters, _sql_re
 
 def get_retention(connection: duckdb.DuckDBPyConnection, filters: CourseFilter) -> pd.DataFrame:
     """Return weekly retention using each cohort's week-zero size as denominator."""
-    return connection.execute(_sql_resource("retention.sql"), _filter_parameters(filters)).fetchdf()
+    return connection.execute(
+        _sql_resource("retention.sql"), _filter_parameters(filters) * 2
+    ).fetchdf()

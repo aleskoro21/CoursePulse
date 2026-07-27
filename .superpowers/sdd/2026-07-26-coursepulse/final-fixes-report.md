@@ -34,3 +34,16 @@
 - `scripts/check_release.py <sdist-dir>`: clean sdist bootstrap passed.
 - Streamlit screenshot: `assets/dashboard.png`, 1440 × 1000, без traceback,
   локальных путей и student identifiers.
+
+## Review round 2
+
+- Model report и pipeline теперь хранят `code_module`. UI требует один курс,
+  сверяет выбранный курс с обоими артефактами и отклоняет неоднозначный режим
+  «Все курсы».
+- Retention строит нулевые недели до определённого горизонта: от недели первого
+  действия до конца `module_presentation_length`.
+- Расчёт retention insight группирует по курсу, потоку и неделе когорты.
+- `pytest -q`: 80 тестов прошли.
+- Ruff check/format, mypy, public scanner и clean sdist release check: passed.
+- Публичный скриншот остаётся актуальным: он показывает страницу «Обзор»,
+  видимый контент которой в Round 2 не менялся.

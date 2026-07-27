@@ -21,7 +21,7 @@ PAGE_EXPECTATIONS = {
     "Воронка": "Переходы между этапами",
     "Удержание": "Кривые крупных когорт",
     "Сегменты": "Размер выборки",
-    "Риск ухода": "Глобальная временная оценка модели",
+    "Риск ухода": "Временная оценка модели одного курса",
 }
 
 
@@ -115,7 +115,7 @@ def test_clean_start_bootstraps_committed_demo_without_artifacts(
     assert not app.exception
     assert database.is_file()
     app.radio[0].set_value("Риск ухода").run(timeout=20)
-    assert "недоступ" in _visible_text(app).lower()
+    assert "Выберите курс" in _visible_text(app)
 
 
 def test_all_analytical_pages_render(
@@ -145,17 +145,30 @@ def test_model_page_distinguishes_global_and_filtered_scopes(
 ) -> None:
     app = _open_app(monkeypatch, demo_database, demo_artifact_dir)
     app.radio[0].set_value("Риск ухода").run(timeout=20)
-    global_metrics = [element.value for element in app.metric]
+    assert "Выберите курс AAA" in _visible_text(app)
+    assert not app.metric
 
     app.selectbox[0].set_value("AAA").run(timeout=20)
     visible = _visible_text(app)
 
     assert not app.exception
-    assert [element.value for element in app.metric] == global_metrics
-    assert "не зависят от фильтров в боковой панели" in visible
     assert "Выбранный сегмент: курс AAA" in visible
     assert "Precision, точность сигналов ухода" in [element.label for element in app.metric]
     assert "Accuracy, общая доля верных ответов" in visible
+
+
+def test_model_page_refuses_artifact_for_another_course(
+    monkeypatch: pytest.MonkeyPatch,
+    demo_database: Path,
+    demo_artifact_dir: Path,
+) -> None:
+    app = _open_app(monkeypatch, demo_database, demo_artifact_dir)
+    app.selectbox[0].set_value("BBB")
+    app.radio[0].set_value("Риск ухода").run(timeout=20)
+
+    assert not app.exception
+    assert "обучена для курса AAA" in _visible_text(app)
+    assert not app.metric
 
 
 def test_missing_model_shows_exact_recovery_command(
@@ -166,6 +179,7 @@ def test_missing_model_shows_exact_recovery_command(
     missing_artifacts = tmp_path / "missing-artifacts"
     missing_artifacts.mkdir()
     app = _open_app(monkeypatch, demo_database, missing_artifacts)
+    app.selectbox[0].set_value("AAA")
     app.radio[0].set_value("Риск ухода").run(timeout=20)
 
     assert not app.exception
@@ -192,6 +206,7 @@ def test_invalid_model_artifacts_show_recovery_command(
         joblib.dump(BrokenPredictor(), current / "churn_model.joblib")
 
     app = _open_app(monkeypatch, demo_database, demo_artifact_dir)
+    app.selectbox[0].set_value("AAA")
     app.radio[0].set_value("Риск ухода").run(timeout=20)
 
     assert not app.exception

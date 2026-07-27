@@ -78,10 +78,12 @@ def test_split_requires_two_presentations(model_frame: pd.DataFrame) -> None:
 
 
 def test_model_report_contains_baseline_and_confusion_matrix(model_frame: pd.DataFrame) -> None:
-    from coursepulse.modeling.train import train_churn_model
+    from coursepulse.modeling.train import fit_churn_model
 
-    report = train_churn_model(model_frame)
+    model, report = fit_churn_model(model_frame)
 
+    assert report.code_module == "AAA"
+    assert model.coursepulse_code_module_ == "AAA"
     assert 0.0 <= report.roc_auc <= 1.0
     assert 0.0 <= report.precision <= 1.0
     assert 0.0 <= report.recall <= 1.0

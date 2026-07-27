@@ -54,6 +54,7 @@ class Coefficient:
 
 @dataclass(frozen=True)
 class ModelReport:
+    code_module: str
     roc_auc: float
     precision: float
     recall: float
@@ -145,6 +146,7 @@ def _report_for(model: Pipeline, split: TemporalSplit) -> ModelReport:
     matrix_rows = tuple(tuple(int(value) for value in row) for row in matrix)
     typed_matrix = cast(tuple[tuple[int, int], tuple[int, int]], matrix_rows)
     return ModelReport(
+        code_module=str(split.train["code_module"].iloc[0]),
         roc_auc=roc_auc,
         precision=float(precision_score(test_target, predictions, zero_division=0)),
         recall=float(recall_score(test_target, predictions, zero_division=0)),
@@ -172,6 +174,7 @@ def fit_churn_model(frame: pd.DataFrame) -> tuple[Pipeline, ModelReport]:
 
     model = _build_pipeline()
     model.fit(split.train[FEATURE_COLUMNS], train_target)
+    model.coursepulse_code_module_ = str(split.train["code_module"].iloc[0])
     return model, _report_for(model, split)
 
 
